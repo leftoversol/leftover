@@ -1,0 +1,531 @@
+import { useSignTransactions } from '@solana/react';
+import type { UiWalletAccount } from '@wallet-standard/react';
+import { address, type Address } from '@solana/kit';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Accounts, Skipped } from './Accounts.tsx';
+import { Amount } from './Amount.tsx';
+import { Board, type Row } from './Board.tsx';
+import { declinedInWallet, describeTransactionError, refusedByNode, signatureOf } from './chain.ts';
+import { Flap } from './Flap.tsx';
+import { count, short, sol } from './format.ts';
+import { reclaimer, type ReclaimBatch, type ReclaimItem, type ScanResult } from './reclaim.ts';
+import { LamportsContext } from './units.ts';
+
+type Loaded = { scan: ScanResult; batches: ReclaimBatch[]; balance: bigint };
+type Phase =
+  | { kind: 'scanning' }
+  | { kind: 'scan-failed'; detail: string }
+  | ({ kind: 'review'; notice?: string } & Loaded)
+  | ({ kind: 'signing' | 'running' | 'finished'; rows: Row[] } & Loaded);
+
+/** The base network fee per transaction (one signature, no priority fee). */
+const NETWORK_FEE = 5_000n;
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function load(owner: Address): Promise<Phase> {
+  try {
+    const [scan, balance] = await Promise.all([reclaimer.scan(owner), reclaimer.balance(owner)]);
+    const batches = scan.items.length ? await reclaimer.prepare(scan) : [];
+    return { kind: 'review', scan, batches, balance };
+  } catch (error) {
+    return { kind: 'scan-failed', detail: errorText(error) };
+  }
+}
+
+export function Session({ account, chain, walletName }: { account: UiWalletAccount; chain: `solana:${string}`; walletName: string }) {
+  const signTransactions = useSignTransactions(account, chain);
+  const [phase, setPhase] = useState<Phase>({ kind: 'scanning' });
+  const [inLamports, setInLamports] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const owner = address(account.address);
+
+  useEffect(() => {
+    let current = true;
+    void load(owner).then((next) => current && setPhase(next));
+    return () => {
+      current = false;
+    };
+  }, [owner]);
+
+  function rescan() {
+    setPhase({ kind: 'scanning' });
+    void load(owner).then(setPhase);
+  }
+
+  // Each new phase gets its own heading; move focus there so keyboard and screen reader users follow along.
+  // Scanning, signing, sending and a declined signature keep the view where the reader pressed the button, and only
+  // catch focus the unmounted button dropped: a wallet that opens its own dialog in the page may hold it by now.
+  const stayInView =
+    phase.kind === 'scanning' || phase.kind === 'signing' || phase.kind === 'running' || (phase.kind === 'review' && !!phase.notice);
+  useEffect(() => {
+    const dropped = !document.activeElement || document.activeElement === document.body;
+    if (!stayInView || dropped) headingRef.current?.focus({ preventScroll: stayInView });
+  }, [phase.kind, stayInView]);
+
+  async function sign(scan: ScanResult, balance: bigint) {
+    let batches: ReclaimBatch[];
+    try {
+      // Fresh transactions: the ones built for review may carry a blockhash that has since expired.
+      batches = await reclaimer.prepare(scan);
+    } catch (error) {
+      setPhase({ kind: 'scan-failed', detail: errorText(error) });
+      return;
+    }
+    const rows: Row[] = batches.map(() => ({ state: 'waiting' }));
+    const show = (kind: 'signing' | 'running') => setPhase({ kind, scan, batches, balance, rows: [...rows] });
+    const declined = () =>
+      setPhase({
+        kind: 'review',
+        scan,
+        batches,
+        balance,
+        notice: `${walletName} didn't sign. Nothing was sent and nothing was charged.`,
+      });
+
+    // All batches share one blockhash, so every signature is collected before the first send.
+    show('signing');
+    const signed: Uint8Array[] = [];
+    try {
+      const all = await signTransactions(...batches.map((batch) => ({ transaction: batch.transaction })));
+      all.forEach((output, i) => (signed[i] = output.signedTransaction));
+    } catch (error) {
+      if (batches.length === 1 || declinedInWallet(error)) return declined();
+      // Some wallets sign one transaction per request; ask for them one at a time.
+      for (const [i, batch] of batches.entries()) {
+        try {
+          const [output] = await signTransactions({ transaction: batch.transaction });
+          signed[i] = output.signedTransaction;
+          rows[i] = { state: 'signed' };
+          show('signing');
+        } catch {
+          return declined();
+        }
+      }
+    }
+
+    batches.forEach((_, i) => (rows[i] = { state: 'sending' }));
+    show('running');
+    const signatures = await Promise.all(
+      signed.map(async (bytes, i) => {
+        try {
+          const signature = await reclaimer.send(bytes);
+          rows[i] = { state: 'confirming', signature };
+          return signature;
+        } catch (error) {
+          // Unless a node refused it, the answer was lost rather than the transaction: watch for it landing.
+          const signature = refusedByNode(error) ? null : signatureOf(bytes);
+          rows[i] = signature ? { state: 'confirming', signature } : { state: 'rejected', detail: errorText(error) };
+          return signature;
+        } finally {
+          show('running');
+        }
+      }),
+    );
+    await Promise.all(
+      signatures.map(async (signature, i) => {
+        if (!signature) return;
+        try {
+          const outcome = await reclaimer.confirm(signature, batches[i].lastValidBlockHeight);
+          rows[i] =
+            outcome.status === 'failed'
+              ? { state: 'failed', signature, detail: describeTransactionError(outcome.err) }
+              : { state: outcome.status, signature };
+        } catch (error) {
+          rows[i] = { state: 'unknown', signature, detail: errorText(error) };
+        }
+        show('running');
+      }),
+    );
+    setPhase({ kind: 'finished', scan, batches, balance, rows: [...rows] });
+  }
+
+  return (
+    <LamportsContext.Provider value={inLamports}>
+      <div className="session">
+        <Header phase={phase} owner={account.address} headingRef={headingRef} onRetry={rescan} />
+        <p className="sr-only" role="status">
+          {announcement(phase, walletName)}
+        </p>
+
+        {phase.kind !== 'scanning' && phase.kind !== 'scan-failed' && (
+          <Details
+            phase={phase}
+            inLamports={inLamports}
+            setInLamports={setInLamports}
+            walletName={walletName}
+            onSign={() => void sign(phase.scan, phase.balance)}
+            onRescan={rescan}
+          />
+        )}
+      </div>
+    </LamportsContext.Provider>
+  );
+}
+
+/** What the status region says for each phase; kept in one always-rendered region so every change is read out. */
+function announcement(phase: Phase, walletName: string): string {
+  switch (phase.kind) {
+    case 'scanning':
+      return 'Reading your token accounts.';
+    case 'scan-failed':
+      return 'Unable to read your token accounts.';
+    case 'review':
+      return phase.notice ?? (phase.scan.items.length ? `${sol(phase.scan.net)} SOL to get back.` : 'Nothing to reclaim.');
+    case 'signing':
+      return `Waiting for ${walletName} to sign.`;
+    case 'running':
+    case 'finished': {
+      const done = phase.rows.filter((r) => r.state === 'confirmed').length;
+      const verb = phase.kind === 'running' ? 'confirmed so far' : 'confirmed';
+      return `${done} of ${count(phase.batches.length, 'transaction', 'transactions')} ${verb}.`;
+    }
+  }
+}
+
+/** "Transaction 3" or "Transactions 3 and 5" or "Transactions 1, 3 and 5". */
+function list(numbers: string[], one: string, many: string) {
+  if (numbers.length === 1) return `${one} ${numbers[0]}`;
+  return `${many} ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+}
+
+/** Which transactions did not land, keeping apart the ones whose outcome is unknown: they may still have charged. */
+function partialLede(rows: Row[]) {
+  const numbers = (keep: (row: Row) => boolean) => rows.flatMap((row, i) => (keep(row) ? [`${i + 1}`] : []));
+  const missed = numbers((r) => r.state !== 'confirmed' && r.state !== 'unknown');
+  const unknown = numbers((r) => r.state === 'unknown');
+  return [
+    missed.length ? `${list(missed, 'Transaction', 'Transactions')} didn't go through and took no Leftover fee.` : '',
+    unknown.length
+      ? `Leftover couldn't tell whether ${list(unknown, 'transaction', 'transactions')} went through. Check ${unknown.length === 1 ? 'its signature' : 'their signatures'} before you retry.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function landed(batches: ReclaimBatch[], rows: Row[]) {
+  return batches.reduce(
+    (sum, batch, i) =>
+      rows[i]?.state === 'confirmed' ? sum + batch.items.reduce((s, item) => s + item.lamports, 0n) - batch.fee : sum,
+    0n,
+  );
+}
+
+function Header({
+  phase,
+  owner,
+  headingRef,
+  onRetry,
+}: {
+  phase: Phase;
+  owner: string;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onRetry: () => void;
+}) {
+  const heading = (text: string) => (
+    <h1 className="phase-title" ref={headingRef} tabIndex={-1}>
+      {text}
+    </h1>
+  );
+
+  if (phase.kind === 'scanning') {
+    return (
+      <header className="phase" aria-busy="true">
+        {heading('Reading your token accounts')}
+        <p className="lede">
+          Looking up every token account owned by <span className="address">{short(owner)}</span>. This only reads; nothing
+          is signed.
+        </p>
+        <div className="board board-total is-loading" aria-hidden="true">
+          <span className="flap flap-lg">
+            {Array.from({ length: 7 }, (_, i) => (
+              <span className="flap-cell" key={i}>
+                &nbsp;
+              </span>
+            ))}
+          </span>
+        </div>
+      </header>
+    );
+  }
+
+  if (phase.kind === 'scan-failed') {
+    return (
+      <header className="phase">
+        {heading('Unable to read your token accounts')}
+        <p className="lede">
+          Leftover couldn't get an answer from the network. Nothing was signed or sent. Try again in a moment.
+        </p>
+        <p className="detail">Details: {phase.detail}</p>
+        <div className="actions">
+          <button type="button" className="button primary" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
+      </header>
+    );
+  }
+
+  const { scan, batches } = phase;
+  const total = scan.items.length + scan.skipped.length;
+
+  if (scan.items.length === 0) {
+    return (
+      <header className="phase">
+        {heading('Nothing to reclaim')}
+        <p className="lede">
+          {total === 0
+            ? `${short(owner)} has no token accounts, so there is no rent to get back.`
+            : `None of the ${count(total, 'token account', 'token accounts')} owned by ${short(owner)} has rent Leftover can return. The list below gives the reason for each.`}
+        </p>
+      </header>
+    );
+  }
+
+  if (phase.kind === 'running' || phase.kind === 'finished') {
+    const done = phase.rows.filter((r) => r.state === 'confirmed').length;
+    const back = landed(batches, phase.rows);
+    const all = done === batches.length;
+    const title =
+      phase.kind === 'running'
+        ? 'Sending your transactions'
+        : all
+          ? 'Done. The SOL is back in your wallet'
+          : done === 0
+            ? 'No transaction went through'
+            : `${done} of ${batches.length} transactions went through`;
+    return (
+      <header className="phase">
+        {heading(title)}
+        <div className="board board-total">
+          <span className="board-label">{phase.kind === 'running' ? 'Back in your wallet so far' : 'Back in your wallet'}</span>
+          {/* Its own instance, so it starts at zero instead of flapping down from the review total. */}
+          <Flap key="landed" value={sol(back)} />
+          <span className="sr-only">{sol(back)} SOL</span>
+          <span className="board-unit" aria-hidden="true">
+            SOL
+          </span>
+        </div>
+        <p className="lede">
+          {phase.kind === 'running'
+            ? `${done} of ${count(batches.length, 'transaction', 'transactions')} confirmed.`
+            : all
+              ? `${count(batches.length, 'transaction', 'transactions')} confirmed, ${count(scan.items.length, 'account', 'accounts')} reclaimed. Leftover's fee was ${sol(scan.fee)} SOL.`
+              : partialLede(phase.rows)}
+        </p>
+      </header>
+    );
+  }
+
+  return (
+    <header className="phase">
+      {heading('What you can get back')}
+      <div className="board board-total">
+        <span className="board-label">You receive</span>
+        <Flap value={sol(scan.net)} settle />
+        <span className="sr-only">{sol(scan.net)} SOL</span>
+        <span className="board-unit" aria-hidden="true">
+          SOL
+        </span>
+      </div>
+      <p className="lede">
+        From {count(scan.items.length, 'token account', 'token accounts')}, after Leftover's fee of <Amount value={scan.fee} />.
+      </p>
+    </header>
+  );
+}
+
+function Details({
+  phase,
+  inLamports,
+  setInLamports,
+  walletName,
+  onSign,
+  onRescan,
+}: {
+  phase: Extract<Phase, { scan: ScanResult }>;
+  inLamports: boolean;
+  setInLamports: (value: boolean) => void;
+  walletName: string;
+  onSign: () => void;
+  onRescan: () => void;
+}) {
+  const { scan, batches } = phase;
+  const rows: Row[] = 'rows' in phase ? phase.rows : batches.map(() => ({ state: 'ready' }));
+  const needed = NETWORK_FEE * BigInt(batches.length);
+  const shortOfFees = phase.balance < needed;
+  const ofKind = (kind: ReclaimItem['kind']) => scan.items.filter((i) => i.kind === kind);
+  const closes = ofKind('close');
+  const excess = ofKind('excess');
+  const rewraps = ofKind('rewrap');
+  const sum = (items: typeof scan.items) => items.reduce((s, i) => s + i.lamports, 0n);
+  const failed = phase.kind === 'finished' && rows.some((r) => r.state !== 'confirmed');
+
+  const breakdown = scan.items.length > 0 && !('rows' in phase && phase.kind !== 'signing');
+  const action = (
+    <>
+      {phase.kind === 'review' && scan.items.length > 0 && shortOfFees && (
+        <div className="claim">
+          <p className="notice error" role="alert">
+            This wallet has {sol(phase.balance, 6)} SOL, and the network fees for{' '}
+            {count(batches.length, 'transaction', 'transactions')} come to about {sol(needed, 6)} SOL. Add at least
+            that much, then scan again.
+          </p>
+          <button type="button" className="button" onClick={onRescan}>
+            Scan again
+          </button>
+        </div>
+      )}
+
+      {phase.kind === 'review' && scan.items.length > 0 && !shortOfFees && (
+        <div className="claim">
+          {phase.notice && (
+            <p className="notice error" role="alert">
+              {phase.notice}
+            </p>
+          )}
+          <button type="button" className="button primary claim-button" onClick={onSign}>
+            Claim {sol(scan.net)} SOL
+          </button>
+          <p className="hint">
+            {walletName} asks you to approve {count(batches.length, 'transaction', 'transactions')}
+            {rewraps.length > 0 ? ' and shows SOL going back into your wrapped SOL account.' : '.'}
+          </p>
+        </div>
+      )}
+
+      {phase.kind === 'signing' && (
+        <div className="claim">
+          <p className="notice">
+            Check {walletName}. It is asking you to approve {count(batches.length, 'transaction', 'transactions')}.
+          </p>
+        </div>
+      )}
+
+      {phase.kind === 'running' && (
+        <div className="claim">
+          <p className="hint">Keep this page open until every transaction shows a result.</p>
+        </div>
+      )}
+
+      {phase.kind === 'finished' && (
+        <div className="claim">
+          <button type="button" className={failed ? 'button primary claim-button' : 'button'} onClick={onRescan}>
+            {failed ? 'Try the rest again' : 'Scan again'}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {action}
+
+      {breakdown && (
+        <section className="block" aria-labelledby="summary-title">
+          <div className="block-head">
+            <h2 id="summary-title">Breakdown</h2>
+            <label className="switch">
+              <input type="checkbox" checked={inLamports} onChange={(e) => setInLamports(e.target.checked)} />
+              <span>Show lamports</span>
+            </label>
+          </div>
+          <dl className="ledger">
+            {closes.length > 0 && (
+              <div>
+                <dt>
+                  {count(closes.length, 'empty account', 'empty accounts')}
+                  <span className="note">Closed</span>
+                </dt>
+                <dd>
+                  <Amount value={sum(closes)} />
+                </dd>
+              </div>
+            )}
+            {excess.length > 0 && (
+              <div>
+                <dt>
+                  {count(excess.length, 'account with tokens', 'accounts with tokens')}
+                  <span className="note">Tokens stay, surplus rent comes back</span>
+                </dt>
+                <dd>
+                  <Amount value={sum(excess)} />
+                </dd>
+              </div>
+            )}
+            {rewraps.length > 0 && (
+              <div>
+                <dt>
+                  {count(rewraps.length, 'wrapped SOL account', 'wrapped SOL accounts')}
+                  <span className="note">Unwrapped and rewrapped, balance unchanged</span>
+                </dt>
+                <dd>
+                  <Amount value={sum(rewraps)} />
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>
+                Leftover fee
+                <span className="note">0.5%, at most 0.01 SOL per scan</span>
+              </dt>
+              <dd>
+                <span className="minus" aria-hidden="true">
+                  −
+                </span>
+                <span className="sr-only">minus </span>
+                <Amount value={scan.fee} />
+              </dd>
+            </div>
+            <div className="ledger-total">
+              <dt>You receive</dt>
+              <dd>
+                <Amount value={scan.net} />
+              </dd>
+            </div>
+          </dl>
+          <p className="hint">Plus the usual network fee per transaction.</p>
+        </section>
+      )}
+
+      {batches.length > 0 && (
+        <section className="block" aria-labelledby="board-title">
+          <div className="block-head">
+            <h2 id="board-title">Transactions</h2>
+          </div>
+          <Board batches={batches} rows={rows} />
+          <details className="disclosure inside">
+            <summary>What each transaction does</summary>
+            <ul>
+              <li>Closes each empty account, sending its rent to you.</li>
+              <li>Withdraws the surplus rent from each account that keeps its tokens.</li>
+              {rewraps.length > 0 && (
+                <li>Unwraps each wrapped SOL account and wraps the same amount again at the same address.</li>
+              )}
+              <li>
+                Sends its share of the fee
+                {reclaimer.feeWallet ? (
+                  <>
+                    {' '}
+                    to <span className="address" title={reclaimer.feeWallet}>{short(reclaimer.feeWallet)}</span>
+                  </>
+                ) : null}
+                .
+              </li>
+            </ul>
+            <p>Nothing else runs. Every token balance ends where it started, and nothing is approved or delegated.</p>
+          </details>
+        </section>
+      )}
+
+      {(scan.items.length > 0 || scan.skipped.length > 0) && (
+        <section className="block" aria-label="Accounts">
+          {scan.items.length > 0 && <Accounts items={scan.items} />}
+          {scan.skipped.length > 0 && <Skipped skipped={scan.skipped} open={scan.items.length === 0} />}
+        </section>
+      )}
+    </>
+  );
+}
