@@ -11,7 +11,11 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
     <div className="landing">
       <section className="hero" aria-labelledby="hero-title">
         <h1 id="hero-title">Get back the SOL locked in your token accounts</h1>
-        <p className="lede">Close empty token accounts and take back the surplus rent from the rest.</p>
+        <p className="lede">
+          Every token in your wallet sits in an account that holds a small SOL deposit, called rent. On 9&nbsp;December&nbsp;2026
+          Solana cut that deposit by about half, so older accounts hold extra you can take back, and empty ones return all
+          of it.
+        </p>
         <Connect wallets={wallets} chain={chain} onConnected={onConnected} />
         <p className="fee-line">0.999% fee.</p>
         <ul className="trust" aria-label="What Leftover promises">
