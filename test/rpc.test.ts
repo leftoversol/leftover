@@ -147,3 +147,14 @@ describe('rpc proxy', () => {
     expect((await POST(req(call('getBalance')))).status).toBe(504);
   });
 });
+
+describe('pages function', () => {
+  it('answers only on the custom domain', async () => {
+    const { onRequestPost } = await import('../functions/api/rpc.ts');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 1, result: 1 })));
+    const env = { RPC_URL: SECRET_URL };
+    expect((await onRequestPost({ request: req(call('getBlockHeight'), {}, 'leftoversol.com'), env })).status).toBe(200);
+    expect((await onRequestPost({ request: req(call('getBlockHeight')), env })).status).toBe(403);
+    expect((await onRequestPost({ request: req(call('getBlockHeight'), {}, 'abc.leftoversol.pages.dev'), env })).status).toBe(403);
+  });
+});

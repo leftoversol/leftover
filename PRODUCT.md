@@ -39,7 +39,7 @@ for the cut, because each step makes it stale; amounts come from the scan.
 - A single page: landing, connect, scan, review and sign, per-transaction progress, done.
 - Wallets connect through the Wallet Standard; the owner signs in their own wallet's window.
 - Transactions are built in the browser; an RPC proxy on the same origin reads chain state.
-- Hosted at leftoversol.pages.dev; the source is public.
+- Hosted at leftoversol.com (Cloudflare Pages, also reachable at leftoversol.pages.dev); the source is public.
 
 ## Capabilities and Constraints
 
