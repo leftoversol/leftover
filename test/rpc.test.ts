@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSolanaRpc } from '@solana/kit';
+import { simulateBatch, type ReclaimBatch } from '../src/core/index.ts';
 import { handleRpc } from '../server/rpc.ts';
 
 const SECRET_URL = 'https://rpc.example.invalid/?api-key=secret-key';
@@ -95,6 +97,47 @@ describe('rpc proxy', () => {
     const bodies = [await failed.text(), await rejected.text()];
     for (const text of [...bodies, ...errors]) expect(text).not.toContain('secret-key');
     expect(errors.length).toBe(3);
+  });
+
+  it('forwards the simulation the app sends', async () => {
+    // Capture the request kit builds for simulateBatch, then hand that exact body to the proxy.
+    let sent = '';
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent = init.body as string;
+      return Response.json({ jsonrpc: '2.0', id: 0, result: { context: { slot: 1 }, value: { err: null, logs: [] } } });
+    });
+    const batch = { transaction: new Uint8Array([1, 2, 3]) } as ReclaimBatch;
+    expect(await simulateBatch(createSolanaRpc('https://rpc.example.invalid'), batch)).toBeNull();
+
+    const upstream = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 0, result: 1 }));
+    vi.stubGlobal('fetch', upstream);
+    expect((await POST(req(sent))).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects simulations that could check signatures, swap the blockhash or read accounts', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const ok = { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' };
+    const simulate = (params: unknown[]) => POST(req(call('simulateTransaction', params)));
+    for (const params of [
+      [],
+      ['AQID'],
+      ['AQID', null],
+      [42, ok],
+      ['AQID', ok, 'extra'],
+      ['AQID', { ...ok, encoding: 'base58' }],
+      ['AQID', { ...ok, sigVerify: true }],
+      ['AQID', { encoding: 'base64', replaceRecentBlockhash: false }],
+      ['AQID', { ...ok, replaceRecentBlockhash: true }],
+      ['AQID', { ...ok, accounts: { addresses: ['x'], encoding: 'base64' } }],
+      ['AQID', { ...ok, innerInstructions: true }],
+    ]) {
+      const res = await simulate(params);
+      expect(res.status, JSON.stringify(params)).toBe(403);
+      expect(((await res.json()) as { error: { message: string } }).error.message).toBe('These simulateTransaction options are not allowed.');
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('answers 504 when upstream times out', async () => {

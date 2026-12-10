@@ -1,5 +1,5 @@
 // The UI's only door to the reclaim core and the network. Everything the screens need goes through here.
-import { address, createSolanaRpc, type Address, type Signature } from '@solana/kit';
+import { address, createSolanaRpc, type Address, type Signature, type SolanaError } from '@solana/kit';
 import * as core from '../core/index.ts';
 import type { BatchOutcome, ReclaimBatch, ScanResult } from '../core/index.ts';
 import * as mock from './dev/mock.ts';
@@ -14,6 +14,8 @@ export interface Reclaimer {
   balance(owner: Address): Promise<bigint>;
   /** Builds fresh transactions for a scan, with a current blockhash. */
   prepare(result: ScanResult): Promise<ReclaimBatch[]>;
+  /** Null if the batch would succeed now; otherwise why it would fail. Run before the wallet is asked to sign. */
+  simulate(batch: ReclaimBatch): Promise<SolanaError | null>;
   send(signedTransaction: Uint8Array): Promise<Signature>;
   confirm(signature: Signature, lastValidBlockHeight: bigint): Promise<BatchOutcome>;
 }
@@ -31,6 +33,7 @@ function live(): Reclaimer {
       const { value } = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send();
       return core.buildBatches(result, feeWallet, value);
     },
+    simulate: (batch) => core.simulateBatch(rpc, batch),
     send: (bytes) => core.sendBatch(rpc, bytes),
     confirm: (signature, height) => core.confirmBatch(rpc, signature, height),
   };

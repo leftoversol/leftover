@@ -194,15 +194,19 @@ Four radii: 4px for flap cells, small icons and the signature button, 10px for c
 ### Buttons
 
 - **Primary**: signal yellow, 3.25rem tall, 1.1875rem label. One per view.
-- **Claim** (`.claim-button`): the primary at 3.75rem with a 1.4375rem tabular label. On the landing it is Connect wallet, at most 20rem wide; on the review it spans the column and carries the net amount ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run.
+- **Claim** (`.claim-button`): the primary at 3.75rem with a 1.4375rem tabular label. On the landing it is Connect wallet, at most 20rem wide; on the review it spans the column and carries the net amount ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run, and "Scan again" when the test run before signing finds a batch that would fail.
 - **Default**: raised surface with a border, 2.75rem tall.
-- **Quiet**: no border or fill until hover (Cancel, Disconnect).
+- **Quiet**: no border or fill until hover (Cancel, Disconnect, Copy error details).
 - **Small**: 2.5rem tall, used in the top bar.
 - Press scales to 0.96 over 160ms on `--ease-out`. Hover styles only apply under `(hover: hover) and (pointer: fine)`.
 
 ### Board
 
-The signature component. A charcoal panel with an uppercase caption and flap figures. Used for the landing's three steps (flap-cell numbers, a row each below 40rem, three columns above), the session total ("You receive", "Back in your wallet so far") and the transaction table, with columns #, Accounts, Returns, Fee and Status. Each status row shows an icon, a label, the short signature as a copy button and, for failures, one sentence on what happened to the fee.
+The signature component. A charcoal panel with an uppercase caption and flap figures. Used for the landing's three steps (flap-cell numbers, a row each below 40rem, three columns above), the session total ("You receive", "Back in your wallet so far") and the transaction table, with columns #, Accounts, Returns, Fee and Status. Each status row shows an icon, a label, the short signature as a copy button and, for failures, one sentence on what happened to the fee and one on why, in plain words.
+
+### Errors
+
+An error on screen is one plain sentence from `explainError` in `src/ui/chain.ts`: never a code, base64 or JSON. The raw error goes to the console and behind a quiet "Copy error details" button (copy icon, a visible "Copied" that is also a status announcement), placed under the action that recovers: Try again, Scan again or Try the rest again.
 
 ### Flap figure
 

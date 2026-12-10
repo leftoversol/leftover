@@ -8,9 +8,26 @@ const METHODS = new Set([
   'getLatestBlockhash',
   'getBlockHeight',
   'getBalance',
+  'simulateTransaction',
   'sendTransaction',
   'getSignatureStatuses',
 ]);
+// The one simulateTransaction shape the app sends: base64 bytes, no signature check, no blockhash swap. That
+// leaves out the options that make a simulation costly or turn it into an account reader ("accounts").
+const SIMULATE_OPTIONS = new Set(['encoding', 'sigVerify', 'replaceRecentBlockhash', 'commitment']);
+
+function cheapSimulation(params: unknown[] | undefined): boolean {
+  if (params?.length !== 2 || typeof params[0] !== 'string') return false;
+  const options = params[1];
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) return false;
+  const { encoding, sigVerify, replaceRecentBlockhash } = options as Record<string, unknown>;
+  return (
+    Object.keys(options).every((key) => SIMULATE_OPTIONS.has(key)) &&
+    encoding === 'base64' &&
+    sigVerify === false &&
+    replaceRecentBlockhash === false
+  );
+}
 // A signed 1232-byte transaction is about 1.7 KB in base64; a status poll for 100 signatures is about 9 KB.
 const MAX_BODY = 16 * 1024;
 const UPSTREAM_TIMEOUT_MS = 10_000;
@@ -57,6 +74,9 @@ export async function handleRpc(request: Request, upstream: string | undefined):
     return rpcError(400, safeId, 'The request is not valid JSON-RPC.');
   }
   if (!METHODS.has(method)) return rpcError(403, safeId, `The method ${method.slice(0, 64)} is not allowed.`);
+  if (method === 'simulateTransaction' && !cheapSimulation(params)) {
+    return rpcError(403, safeId, 'These simulateTransaction options are not allowed.');
+  }
 
   if (!upstream) {
     console.error('rpc proxy: RPC_URL is not set');

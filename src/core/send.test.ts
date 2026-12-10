@@ -1,6 +1,42 @@
-import type { Signature } from '@solana/kit';
+import {
+  isSolanaError,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
+  type Signature,
+} from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmBatch } from './send.ts';
+import { confirmBatch, simulateBatch } from './send.ts';
+import type { ReclaimBatch } from './types.ts';
+
+describe('simulateBatch', () => {
+  const batch = { transaction: new Uint8Array([1, 2, 3]) } as ReclaimBatch;
+  // A fake RPC that records the call and answers with one simulation result.
+  function rpcAnswering(value: unknown) {
+    const calls: unknown[][] = [];
+    const rpc = {
+      simulateTransaction: (...args: unknown[]) => (calls.push(args), { send: async () => ({ context: { slot: 1n }, value }) }),
+    } as unknown as Parameters<typeof simulateBatch>[0];
+    return { rpc, calls };
+  }
+
+  it('sends the unsigned bytes as base64, without a signature check or a blockhash swap', async () => {
+    const { rpc, calls } = rpcAnswering({ err: null, logs: [] });
+    expect(await simulateBatch(rpc, batch)).toBeNull();
+    expect(calls).toEqual([
+      ['AQID', { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' }],
+    ]);
+  });
+
+  it('returns a failure shaped like a rejected preflight, with the cause and the logs', async () => {
+    const logs = ['Program 11111111111111111111111111111111 success'];
+    const { rpc } = rpcAnswering({ err: { InsufficientFundsForRent: { account_index: 7n } }, logs, unitsConsumed: 3150n });
+    const error = await simulateBatch(rpc, batch);
+    if (!isSolanaError(error, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE)) throw new Error('not a preflight error');
+    expect(error.context).toMatchObject({ logs, unitsConsumed: 3150n });
+    if (!isSolanaError(error.cause, SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT)) throw new Error('wrong cause');
+    expect(error.cause.context).toMatchObject({ accountIndex: 7 });
+  });
+});
 
 type Status = { err: unknown; confirmationStatus: string } | null;
 type Poll = { height: bigint; status: Status } | Error;

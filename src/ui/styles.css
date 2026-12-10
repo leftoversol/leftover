@@ -1076,6 +1076,19 @@ tr[data-tone='bad'] .status-label {
   color: var(--color-board-ok);
 }
 
+.copy-swap {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.copy-swap > * {
+  grid-area: 1 / 1;
+}
+
+.copy-details[data-copied] .copy-label {
+  visibility: hidden;
+}
+
 .board-table-wrap .board-foot {
   padding-block-start: var(--space-3);
 }

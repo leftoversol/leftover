@@ -18,7 +18,7 @@ An empty account also falls back to the excess withdrawal when it cannot be clos
 
 `buildBatches(scan, feeWallet, latestBlockhash)` packs the items into legacy transactions of at most 1,232 bytes: 24 items when all accounts use one token program, 23 when both programs appear. Each transaction ends with a transfer of its share of the fee to the fee wallet, so a transaction that fails charges nothing and the shares add up to the scan's fee exactly. The compute unit limit comes from measured costs plus headroom. There is no priority fee.
 
-`sendBatch` sends the bytes the wallet signed, with preflight on. `confirmBatch` polls until the transaction is confirmed, fails, or its blockhash expires. All batches of one `buildBatches` call share a blockhash that lives for about a minute, so send every signed batch before waiting on any of them.
+`simulateBatch` runs a batch's unsigned bytes through the network first (no signature check), so the app can stop before the wallet opens on a batch that would fail; it returns the failure as the same error a rejected preflight throws. `sendBatch` sends the bytes the wallet signed, with preflight on. `confirmBatch` polls until the transaction is confirmed, fails, or its blockhash expires. All batches of one `buildBatches` call share a blockhash that lives for about a minute, so send every signed batch before waiting on any of them.
 
 The measured costs, from simulating on mainnet on 2026-12-09, in compute units:
 
@@ -32,7 +32,7 @@ The compute budget instruction and the fee transfer add 300. Creating the associ
 
 ## RPC proxy
 
-The browser talks only to `/api/rpc`. On Cloudflare Pages that path is a Pages Function, `functions/api/rpc.ts`, which hands the request to `server/rpc.ts`. The dev server and the tests call the same handler. It forwards JSON-RPC to the endpoint in the `RPC_URL` secret, which never reaches the browser or the logs. It accepts one request at a time, up to 16 KiB, for these methods only: `getTokenAccountsByOwner`, `getMinimumBalanceForRentExemption`, `getLatestBlockhash`, `getBlockHeight`, `getBalance`, `sendTransaction`, `getSignatureStatuses`. Upstream calls time out after 10 seconds.
+The browser talks only to `/api/rpc`. On Cloudflare Pages that path is a Pages Function, `functions/api/rpc.ts`, which hands the request to `server/rpc.ts`. The dev server and the tests call the same handler. It forwards JSON-RPC to the endpoint in the `RPC_URL` secret, which never reaches the browser or the logs. It accepts one request at a time, up to 16 KiB, for these eight methods only: `getTokenAccountsByOwner`, `getMinimumBalanceForRentExemption`, `getLatestBlockhash`, `getBlockHeight`, `getBalance`, `simulateTransaction`, `sendTransaction`, `getSignatureStatuses`. `simulateTransaction` passes only in the shape the app sends before asking the wallet to sign: base64 bytes, `sigVerify: false`, `replaceRecentBlockhash: false`, and no other option besides `commitment`, so it can't return account data. Upstream calls time out after 10 seconds.
 
 The `Origin` header must name the host the request was sent to. A page on `leftoversol.pages.dev` can call its own `/api/rpc`. So can a preview deployment (`<hash>.leftoversol.pages.dev` or `<branch>.leftoversol.pages.dev`), but only its own, never production's. Previews get no `RPC_URL`, since `wrangler pages secret put` sets production only, so their proxy answers "The server is not configured." until a preview secret is added in the dashboard. Other sites, including other `*.pages.dev` projects, get 403.
 
@@ -116,12 +116,14 @@ In development (`npm run dev`), add `?mock=<scenario>` to the URL. The page then
 | `partial` | Transaction 3 fails and 5 expires, the rest confirm |
 | `empty` | Token accounts, but every one is skipped |
 | `none` | No token accounts at all |
-| `rpc` | The scan fails |
+| `rpc` | The scan fails: the RPC proxy answers HTTP 500 |
 | `scanning` | The scan never finishes |
 | `nowallet` | No wallet installed |
 | `reject-connect` | The wallet declines to connect |
 | `reject-sign` | The wallet declines to sign |
 | `lowbalance` | Not enough SOL for the network fees |
+| `rent` | The network refuses transaction 2 before it runs: an account would fall below its rent minimum |
+| `changed` | The test run before signing finds transaction 2 would fail: an account changed since the scan |
 
 ### Logo and images
 

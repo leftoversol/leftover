@@ -1,5 +1,6 @@
 // Development-only stand-in for the core and the network, so every screen can be reached without a wallet
 // or a chain. Pick a scenario with ?mock=<name>; production builds drop this module.
+import { getSolanaErrorFromJsonRpcError, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from '@solana/kit';
 import type { Address, Signature } from '@solana/kit';
 import type { BatchOutcome, ReclaimBatch, ReclaimItem, ScanResult, SkippedAccount, SkipReason } from '../../core/index.ts';
 import type { Reclaimer } from '../reclaim.ts';
@@ -11,12 +12,14 @@ const SCENARIOS = [
   'partial', // one transaction fails on chain, one expires
   'empty', // token accounts exist, none has anything to reclaim
   'none', // no token accounts at all
-  'rpc', // the scan fails
+  'rpc', // the scan fails: the proxy answers HTTP 500
   'scanning', // the scan never finishes
   'nowallet', // no wallet in the browser
   'reject-connect', // the wallet declines the connection
   'reject-sign', // the wallet declines to sign
   'lowbalance', // the wallet cannot pay the network fees
+  'rent', // the network refuses transaction 2 in preflight: an account would fall below its rent minimum
+  'changed', // the check before signing finds transaction 2 would fail: an account changed since the scan
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -96,7 +99,9 @@ export const reclaimer: Reclaimer = {
   async scan(owner) {
     seed = 7;
     await wait(scenario === 'scanning' ? 1e9 : 1400);
-    if (scenario === 'rpc') throw new Error('fetch failed: 503 Service Unavailable');
+    if (scenario === 'rpc') {
+      throw new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, { headers: new Headers(), message: 'Internal Server Error', statusCode: 500 });
+    }
     if (scenario === 'none') return result(owner, 0, 0, []);
     if (scenario === 'empty') return result(owner, 0, 0, ['nothing-to-reclaim', 'nothing-to-reclaim', 'frozen']);
     if (scenario === 'small') return result(owner, 1, 2, ['nothing-to-reclaim']);
@@ -121,9 +126,26 @@ export const reclaimer: Reclaimer = {
     signatureOutcomes = new Map();
     return batches;
   },
+  async simulate(batch) {
+    await wait(400);
+    // prepare() puts each batch's first item index in its bytes: 26 is the second batch.
+    if (scenario !== 'changed' || batch.transaction[0] !== 26) return null;
+    return getSolanaErrorFromJsonRpcError({
+      code: -32002,
+      message: 'Transaction simulation failed',
+      data: { accounts: null, err: { InstructionError: [4, { Custom: 11 }] }, logs: ['Program log: Error: Non-native account can only be closed if its balance is zero'], returnData: null, unitsConsumed: 2_917n },
+    });
+  },
   async send() {
     const index = sent++;
     await wait(250 + index * 180);
+    if (scenario === 'rent' && index === 1) {
+      throw getSolanaErrorFromJsonRpcError({
+        code: -32002,
+        message: 'Transaction simulation failed',
+        data: { accounts: null, err: { InsufficientFundsForRent: { account_index: 7 } }, logs: [], returnData: null, unitsConsumed: 3_150n },
+      });
+    }
     const signature = fakeAddress(88) as string as Signature;
     const outcome: BatchOutcome =
       scenario === 'partial' && index === 2

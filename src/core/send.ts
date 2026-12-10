@@ -1,12 +1,30 @@
 import {
   getBase64Decoder,
+  getSolanaErrorFromJsonRpcError,
   type Base64EncodedWireTransaction,
   type GetBlockHeightApi,
   type GetSignatureStatusesApi,
   type Rpc,
   type SendTransactionApi,
+  type SimulateTransactionApi,
   type Signature,
+  type SolanaError,
 } from '@solana/kit';
+import type { ReclaimBatch } from './types.ts';
+
+/**
+ * Runs a batch's unsigned bytes through the network without sending them (signatures are not checked, the
+ * blockhash is kept). Null when it would succeed. A failure comes back as the same SolanaError a rejected
+ * preflight throws from sendBatch, with the transaction error as its cause and the program logs in its context.
+ */
+export async function simulateBatch(rpc: Rpc<SimulateTransactionApi>, batch: ReclaimBatch): Promise<SolanaError | null> {
+  const wire = getBase64Decoder().decode(batch.transaction) as Base64EncodedWireTransaction;
+  const { value } = await rpc
+    .simulateTransaction(wire, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' })
+    .send();
+  if (!value.err) return null;
+  return getSolanaErrorFromJsonRpcError({ code: -32002, message: 'Transaction simulation failed', data: value });
+}
 
 /** Sends the wallet-signed bytes of a batch. Preflight stays on, so a batch that would fail is rejected before it costs a network fee. */
 export async function sendBatch(rpc: Rpc<SendTransactionApi>, signedTransaction: Uint8Array): Promise<Signature> {

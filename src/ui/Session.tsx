@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Accounts, Skipped } from './Accounts.tsx';
 import { Amount } from './Amount.tsx';
 import { Board, type Row } from './Board.tsx';
-import { declinedInWallet, describeTransactionError, refusedByNode, signatureOf } from './chain.ts';
+import { declinedInWallet, errorSummary, explainError, refusedByNode, signatureOf, transactionError } from './chain.ts';
 import { Flap } from './Flap.tsx';
+import { IconCopy } from './icons.tsx';
 import { count, short, sol } from './format.ts';
 import { reclaimer, type ReclaimBatch, type ReclaimItem, type ScanResult } from './reclaim.ts';
 import { LamportsContext } from './units.ts';
@@ -14,14 +15,20 @@ import { LamportsContext } from './units.ts';
 type Loaded = { scan: ScanResult; batches: ReclaimBatch[]; balance: bigint };
 type Phase =
   | { kind: 'scanning' }
-  | { kind: 'scan-failed'; detail: string }
-  | ({ kind: 'review'; notice?: string } & Loaded)
+  | { kind: 'scan-failed'; detail: string; summary: string }
+  // failedCheck: the check before signing found a batch that would fail, so only a new scan is offered.
+  | ({ kind: 'review'; notice?: string; failedCheck?: { notice: string; summary: string } } & Loaded)
+  | ({ kind: 'checking' } & Loaded)
   | ({ kind: 'signing' | 'running' | 'finished'; rows: Row[] } & Loaded);
 
 /** The base network fee per transaction (one signature, no priority fee). */
 const NETWORK_FEE = 5_000n;
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** What the screen says about an error, and the raw error for support: in the console and behind "Copy error details". */
+function failure(error: unknown) {
+  console.error(error);
+  return { detail: explainError(error), summary: errorSummary(error) };
+}
 
 async function load(owner: Address): Promise<Phase> {
   try {
@@ -29,7 +36,7 @@ async function load(owner: Address): Promise<Phase> {
     const batches = scan.items.length ? await reclaimer.prepare(scan) : [];
     return { kind: 'review', scan, batches, balance };
   } catch (error) {
-    return { kind: 'scan-failed', detail: errorText(error) };
+    return { kind: 'scan-failed', ...failure(error) };
   }
 }
 
@@ -57,7 +64,11 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
   // Scanning, signing, sending and a declined signature keep the view where the reader pressed the button, and only
   // catch focus the unmounted button dropped: a wallet that opens its own dialog in the page may hold it by now.
   const stayInView =
-    phase.kind === 'scanning' || phase.kind === 'signing' || phase.kind === 'running' || (phase.kind === 'review' && !!phase.notice);
+    phase.kind === 'scanning' ||
+    phase.kind === 'checking' ||
+    phase.kind === 'signing' ||
+    phase.kind === 'running' ||
+    (phase.kind === 'review' && !!(phase.notice || phase.failedCheck));
   useEffect(() => {
     const dropped = !document.activeElement || document.activeElement === document.body;
     if (!stayInView || dropped) headingRef.current?.focus({ preventScroll: stayInView });
@@ -69,9 +80,29 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
       // Fresh transactions: the ones built for review may carry a blockhash that has since expired.
       batches = await reclaimer.prepare(scan);
     } catch (error) {
-      setPhase({ kind: 'scan-failed', detail: errorText(error) });
+      setPhase({ kind: 'scan-failed', ...failure(error) });
       return;
     }
+    // A batch that fails simulation would also fail in the wallet's own check, which some wallets show as a
+    // malicious-site warning. Find it here and explain it instead of opening the wallet.
+    setPhase({ kind: 'checking', scan, batches, balance });
+    const blocked = (notice: string, summary: string) => setPhase({ kind: 'review', scan, batches, balance, failedCheck: { notice, summary } });
+    try {
+      const results = await Promise.all(batches.map((batch) => reclaimer.simulate(batch)));
+      const first = results.findIndex((result) => result !== null);
+      if (first !== -1) {
+        results.forEach((result) => result && console.error(result));
+        const which = batches.length === 1 ? 'the transaction' : `transaction ${first + 1}`;
+        return blocked(
+          `A test run shows ${which} would fail, so Leftover didn't open ${walletName}. ${explainError(results[first])}`,
+          results.flatMap((result, i) => (result ? [`Transaction ${i + 1}: ${errorSummary(result)}`] : [])).join('\n'),
+        );
+      }
+    } catch (error) {
+      const { detail, summary } = failure(error);
+      return blocked(`The test run before signing didn't finish, so Leftover didn't open ${walletName}. ${detail}`, summary);
+    }
+
     const rows: Row[] = batches.map(() => ({ state: 'waiting' }));
     const show = (kind: 'signing' | 'running') => setPhase({ kind, scan, batches, balance, rows: [...rows] });
     const declined = () =>
@@ -115,7 +146,7 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
         } catch (error) {
           // Unless a node refused it, the answer was lost rather than the transaction: watch for it landing.
           const signature = refusedByNode(error) ? null : signatureOf(bytes);
-          rows[i] = signature ? { state: 'confirming', signature } : { state: 'rejected', detail: errorText(error) };
+          rows[i] = signature ? { state: 'confirming', signature } : { state: 'rejected', ...failure(error) };
           return signature;
         } finally {
           show('running');
@@ -129,10 +160,10 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
           const outcome = await reclaimer.confirm(signature, batches[i].lastValidBlockHeight);
           rows[i] =
             outcome.status === 'failed'
-              ? { state: 'failed', signature, detail: describeTransactionError(outcome.err) }
+              ? { state: 'failed', signature, ...failure(transactionError(outcome.err)) }
               : { state: outcome.status, signature };
         } catch (error) {
-          rows[i] = { state: 'unknown', signature, detail: errorText(error) };
+          rows[i] = { state: 'unknown', signature, ...failure(error) };
         }
         show('running');
       }),
@@ -170,8 +201,10 @@ function announcement(phase: Phase, walletName: string): string {
       return 'Reading your token accounts.';
     case 'scan-failed':
       return 'Unable to read your token accounts.';
+    case 'checking':
+      return 'Testing the transactions before signing.';
     case 'review':
-      return phase.notice ?? (phase.scan.items.length ? `${sol(phase.scan.net)} SOL to get back.` : 'Nothing to reclaim.');
+      return phase.notice ?? phase.failedCheck?.notice ?? (phase.scan.items.length ? `${sol(phase.scan.net)} SOL to get back.` : 'Nothing to reclaim.');
     case 'signing':
       return `Waiting for ${walletName} to sign.`;
     case 'running':
@@ -254,14 +287,12 @@ function Header({
     return (
       <header className="phase">
         {heading('Unable to read your token accounts')}
-        <p className="lede">
-          Leftover couldn't get an answer from the network. Nothing was signed or sent. Try again in a moment.
-        </p>
-        <p className="detail">Details: {phase.detail}</p>
+        <p className="lede">{phase.detail} Nothing was signed or sent. Try again in a moment.</p>
         <div className="actions">
           <button type="button" className="button primary" onClick={onRetry}>
             Try again
           </button>
+          <CopyDetails text={phase.summary} />
         </div>
       </header>
     );
@@ -378,7 +409,25 @@ function Details({
         </div>
       )}
 
-      {phase.kind === 'review' && scan.items.length > 0 && !shortOfFees && (
+      {phase.kind === 'review' && phase.failedCheck && (
+        <div className="claim">
+          <p className="notice error" role="alert">
+            {phase.failedCheck.notice}
+          </p>
+          <button type="button" className="button primary claim-button" onClick={onRescan}>
+            Scan again
+          </button>
+          <CopyDetails text={phase.failedCheck.summary} />
+        </div>
+      )}
+
+      {phase.kind === 'checking' && (
+        <div className="claim">
+          <p className="notice">Testing the transactions before {walletName} asks you to approve them.</p>
+        </div>
+      )}
+
+      {phase.kind === 'review' && !phase.failedCheck && scan.items.length > 0 && !shortOfFees && (
         <div className="claim">
           {phase.notice && (
             <p className="notice error" role="alert">
@@ -414,6 +463,11 @@ function Details({
           <button type="button" className={failed ? 'button primary claim-button' : 'button'} onClick={onRescan}>
             {failed ? 'Try the rest again' : 'Scan again'}
           </button>
+          {rows.some((r) => 'summary' in r) && (
+            <CopyDetails
+              text={rows.flatMap((r, i) => ('summary' in r ? [`Transaction ${i + 1}: ${r.summary}`] : [])).join('\n')}
+            />
+          )}
         </div>
       )}
     </>
@@ -527,5 +581,31 @@ function Details({
         </section>
       )}
     </>
+  );
+}
+
+/** Copies the raw error for a bug report; the screen itself only shows the plain sentence. */
+function CopyDetails({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <button type="button" className="button quiet copy-details" data-copied={copied || undefined} onClick={copy}>
+      <IconCopy />
+      {/* Both labels share one cell, so the button keeps its width when "Copied" shows. */}
+      <span className="copy-swap">
+        <span className="copy-label">Copy error details</span>
+        <span className="sig-copied" role="status">
+          {copied ? 'Copied' : ''}
+        </span>
+      </span>
+    </button>
   );
 }

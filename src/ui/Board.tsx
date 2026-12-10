@@ -9,8 +9,8 @@ import { LamportsContext } from './units.ts';
 export type Row =
   | { state: 'ready' | 'waiting' | 'signed' | 'sending' }
   | { state: 'confirming' | 'confirmed' | 'expired'; signature: Signature }
-  | { state: 'failed' | 'unknown'; signature: Signature; detail: string }
-  | { state: 'rejected'; detail: string };
+  | { state: 'failed' | 'unknown'; signature: Signature; detail: string; summary: string }
+  | { state: 'rejected'; detail: string; summary: string };
 
 const STATUS: Record<Row['state'], { label: string; tone: string; Icon: () => JSX.Element }> = {
   ready: { label: 'Ready', tone: 'idle', Icon: IconReady },
@@ -80,7 +80,7 @@ export function Board({ batches, rows }: { batches: ReclaimBatch[]; rows: Row[] 
                   {WHY[row.state] && (
                     <span className="status-why">
                       {WHY[row.state]}
-                      {'detail' in row && <span className="detail"> ({row.detail})</span>}
+                      {'detail' in row && <span className="detail"> {row.detail}</span>}
                     </span>
                   )}
                 </td>
