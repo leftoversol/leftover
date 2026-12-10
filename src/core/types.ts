@@ -62,7 +62,7 @@ export interface ScanResult {
   skipped: SkippedAccount[];
   /** Sum of items' lamports. */
   gross: bigint;
-  /** 0.5% of gross, capped at 0.01 SOL for the whole session. */
+  /** 0.999% of gross, rounded down, with no cap. */
   fee: bigint;
   /** gross - fee: what lands in the wallet (network fees not included). */
   net: bigint;

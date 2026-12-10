@@ -166,17 +166,19 @@ describe('classify', () => {
 });
 
 describe('fee', () => {
-  it('is 0.5% rounded down', () => {
+  it('is 0.999% rounded down', () => {
     expect(sessionFee(0n)).toBe(0n);
-    expect(sessionFee(199n)).toBe(0n);
-    expect(sessionFee(200n)).toBe(1n);
-    expect(sessionFee(OLD)).toBe(10_196n); // 10_196.4
+    expect(sessionFee(100n)).toBe(0n); // 0.999
+    expect(sessionFee(101n)).toBe(1n); // 1.00899
+    expect(sessionFee(OLD)).toBe(20_372n); // 20_372.4072
   });
 
-  it('is capped at 0.01 SOL', () => {
-    expect(sessionFee(2_000_000_000n)).toBe(10_000_000n);
-    expect(sessionFee(2_000_000_200n)).toBe(10_000_000n);
-    expect(sessionFee(1_999_999_800n)).toBe(9_999_999n);
+  it('has no cap', () => {
+    // 2 SOL: past the point where any cap would bite.
+    expect(sessionFee(2_000_000_000n)).toBe(19_980_000n);
+    // 10,000 SOL, and the whole u64 range, stay at 0.999%.
+    expect(sessionFee(10_000_000_000_000n)).toBe(99_900_000_000n);
+    expect(sessionFee(2n ** 64n - 1n)).toBe(((2n ** 64n - 1n) * 999n) / 100_000n);
   });
 
   it('summarizes gross, fee and net', () => {
@@ -189,10 +191,10 @@ describe('fee', () => {
   });
 
   it('charges a rewrap on the freed deposit, never on the wrapped balance', () => {
-    const wrapped = 3_000_000_000n; // 3 SOL wrapped: a fee on it would hit the cap
+    const wrapped = 3_000_000_000n; // 3 SOL wrapped: a fee on it would be about 0.03 SOL
     const rewrap = classify(spl({ isNative: OLD, amount: wrapped }, OLD + wrapped), OWNER, MIN, ACCOUNT);
     const scan = summarize(OWNER, [rewrap]);
     expect(scan.gross).toBe(OLD - MIN);
-    expect(scan.fee).toBe(((OLD - MIN) * 50n) / 10_000n);
+    expect(scan.fee).toBe(((OLD - MIN) * 999n) / 100_000n);
   });
 });

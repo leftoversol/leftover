@@ -49,8 +49,8 @@ for the cut, because each step makes it stale; amounts come from the scan.
   surplus rent comes back, and the fee applies only to that rent). Tokens are never burned or sent
   away, and every balance ends where it started. The wallet's preview of a rewrap shows a SOL
   transfer into the owner's own wrapped SOL account, and the review says so before signing.
-- Fee: 0.5% of what is reclaimed, never more than 0.01 SOL per scan (a retry after a partial failure is a new scan), sent as a visible transfer
-  inside the same transaction. A failed transaction charges nothing. Gross, fee and net are shown
+- Fee: 0.999% of what is reclaimed, rounded down, with no cap, sent as a visible transfer
+  inside the same transaction. A failed transaction charges no Leftover fee. Gross, fee and net are shown
   before signing.
 - Skipped accounts (frozen, Token-2022 withheld fees or confidential balance, wrapped SOL that can't
   be recreated in place or has a delegate, close authority not the owner, nothing to reclaim, unreadable)

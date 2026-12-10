@@ -3,6 +3,7 @@
 import type { Address, Signature } from '@solana/kit';
 import type { BatchOutcome, ReclaimBatch, ReclaimItem, ScanResult, SkippedAccount, SkipReason } from '../../core/index.ts';
 import type { Reclaimer } from '../reclaim.ts';
+import { sessionFee } from '../../core/fee.ts';
 
 const SCENARIOS = [
   'ok', // 143 reclaimable accounts in several transactions, all land
@@ -28,8 +29,6 @@ function pick(param: string | null): Scenario | null {
 
 const OLD_RENT = 2_039_280n;
 const NEW_RENT = 754_534n;
-const FEE_BPS = 50n;
-const FEE_CAP = 10_000_000n;
 
 let seed = 7;
 function random(): number {
@@ -72,7 +71,7 @@ function result(owner: Address, closes: number, excesses: number, skips: SkipRea
     reason,
   }));
   const gross = items.reduce((sum, item) => sum + item.lamports, 0n);
-  const fee = [(gross * FEE_BPS) / 10_000n, FEE_CAP].reduce((a, b) => (a < b ? a : b));
+  const fee = sessionFee(gross);
   return { owner, items, skipped, gross, fee, net: gross - fee };
 }
 

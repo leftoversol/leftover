@@ -13,7 +13,7 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
         <h1 id="hero-title">Get back the SOL locked in your token accounts</h1>
         <p className="lede">Close empty token accounts and take back the surplus rent from the rest.</p>
         <Connect wallets={wallets} chain={chain} onConnected={onConnected} />
-        <p className="fee-line">0.5% fee, at most 0.01&nbsp;SOL per scan, and none on a failed transaction.</p>
+        <p className="fee-line">0.999% fee, and none on a failed transaction.</p>
         <ul className="trust" aria-label="What Leftover promises">
           <li>
             <IconDone />

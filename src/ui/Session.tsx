@@ -469,7 +469,7 @@ function Details({
             <div>
               <dt>
                 Leftover fee
-                <span className="note">0.5%, at most 0.01 SOL per scan</span>
+                <span className="note">0.999% of what comes back</span>
               </dt>
               <dd>
                 <span className="minus" aria-hidden="true">

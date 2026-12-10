@@ -99,11 +99,11 @@ describe('buildBatches', () => {
     }
   });
 
-  it('keeps the sum at the cap when the cap applies', () => {
-    const scan = scanOf(1_000, 3_000_000n); // gross 3 SOL, uncapped fee would be 0.015 SOL
-    expect(scan.fee).toBe(10_000_000n);
+  it('splits a large fee exactly across batches', () => {
+    const scan = scanOf(1_000, 3_000_000n); // gross 3 SOL, fee 0.02997 SOL
+    expect(scan.fee).toBe(29_970_000n);
     const batches = buildBatches(scan, FEE_WALLET, LATEST);
-    expect(batches.reduce((s, b) => s + b.fee, 0n)).toBe(10_000_000n);
+    expect(batches.reduce((s, b) => s + b.fee, 0n)).toBe(29_970_000n);
   });
 
   it('leaves the transfer out of a batch whose fee rounds to zero', () => {
@@ -157,7 +157,7 @@ describe('rewrap', () => {
     expect(sync.data![0]).toBe(SYNC_NATIVE_DISCRIMINATOR);
     expect(sync.accounts![0].address).toBe(rewrapItem.account);
     // The fee is on the freed deposit only.
-    expect(feeTransfer(batch.transaction)).toEqual({ to: FEE_WALLET, amount: (rewrapItem.lamports * 50n) / 10_000n });
+    expect(feeTransfer(batch.transaction)).toEqual({ to: FEE_WALLET, amount: sessionFee(rewrapItem.lamports) });
   });
 
   it('budgets the rewrap compute units', () => {

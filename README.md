@@ -1,6 +1,6 @@
 # Leftover
 
-Leftover returns the SOL that sits in a Solana wallet's token accounts as rent. It runs in the browser, never holds keys, and the wallet signs every transaction. It keeps 0.5% of what it returns, at most 0.01 SOL per scan.
+Leftover returns the SOL that sits in a Solana wallet's token accounts as rent. It runs in the browser, never holds keys, and the wallet signs every transaction. It keeps 0.999% of what it returns.
 
 ## How the reclaim works
 

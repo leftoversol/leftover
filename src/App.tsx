@@ -9,7 +9,6 @@ import { Logo } from './ui/Logo.tsx';
 import { Session } from './ui/Session.tsx';
 
 const CHAIN = 'solana:mainnet';
-// shortcut: no repository URL exists yet; set it here once the repo is public and the footer link appears.
 const SOURCE_URL = 'https://github.com/leftoversol/leftover';
 
 // With ?mock in dev, only the mock wallet is offered, so a real extension in the browser is never touched.
