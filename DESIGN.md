@@ -181,6 +181,8 @@ Spacing uses the nine-step scale (`--space-1` to `--space-9`). Sections inside a
 
 The transaction board is a container (`container-type: inline-size`). Under 34rem it hides the Fee column and lets status labels wrap. Under 26rem it also hides Accounts. The table scrolls sideways rather than clipping.
 
+Nothing in the session may make the page wider than the screen; a phone browser zooms the whole page out when it does. The session's single-column grids use `minmax(0, 1fr)` tracks, so a wide table scrolls inside its own wrapper instead of widening the column. The account lists are containers too: reasons and actions wrap, while headers, addresses and amounts stay on one line, and under 30rem the cells pad 0.75rem instead of 1.5rem.
+
 ## Elevation & Depth
 
 Flat. Raised panels in light get one soft shadow (`--shadow-raised`). Dark mode drops the shadow and uses a 1px edge instead. The only inner depth is on flap cells: a 1px inset at the bottom (`shade-25`) and the hinge line across the middle (`shade-45`). Wallet icons get a 1px hairline (`shade-10` in light, `glint-10` in dark) so a white icon keeps its edge.

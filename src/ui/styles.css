@@ -822,6 +822,9 @@ a {
 /* ---------- Session ---------- */
 .session {
   display: grid;
+  /* minmax(0, 1fr) in every single-column grid of the session: an auto track grows to its widest content (a long
+     table row), which widens the whole document and makes phone browsers zoom out. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-7);
 }
 
@@ -841,6 +844,7 @@ a {
 
 .phase {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   text-align: center;
 }
@@ -860,6 +864,7 @@ a {
 
 .block {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -1194,6 +1199,7 @@ tr[data-tone='bad'] .status-label {
 }
 
 .table-scroll {
+  container-type: inline-size;
   max-block-size: 26rem;
   overflow: auto;
   border-block-start: 1px solid var(--color-border);
@@ -1211,7 +1217,20 @@ tr[data-tone='bad'] .status-label {
   padding: var(--space-2) var(--space-5);
   text-align: start;
   border-block-end: 1px solid var(--color-border);
+}
+
+/* Reasons and actions wrap; headers, addresses and amounts stay on one line. */
+.list th,
+.list .num,
+.list .address {
   white-space: nowrap;
+}
+
+@container (max-width: 30rem) {
+  .list th,
+  .list td {
+    padding-inline: var(--space-3);
+  }
 }
 
 .list thead th {
@@ -1237,6 +1256,7 @@ tr[data-tone='bad'] .status-label {
 .claim {
   margin-block-start: calc(var(--space-4) - var(--space-7));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: var(--space-3);
   text-align: center;
