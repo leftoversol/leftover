@@ -534,17 +534,6 @@ a {
   }
 }
 
-.why {
-  inline-size: min(100%, 48rem);
-  text-align: start;
-}
-
-.why p {
-  padding: 0 var(--space-5) var(--space-5);
-  color: var(--color-text-muted);
-  max-width: 62ch;
-}
-
 .panel {
   max-width: 28rem;
   padding: var(--space-5);

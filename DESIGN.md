@@ -175,7 +175,7 @@ Overpass, a variable font under the OFL, self-hosted at `public/fonts/overpass-l
 
 ## Layout
 
-A single centered column. The top bar, the page and the footer share one 50rem shell, so the mark lines up with the column's edge and stays put when a wallet connects. The landing stacks, centered: headline, one-line lede, Connect wallet, the fee line, the trust strip, the "How it works" board (the column's full width) and a collapsed "Why is there SOL in my token accounts?". Once a wallet is connected, the session reads top to bottom: a centered header (title, total on the board, the fee in one line), the claim action 1rem below it, then the breakdown, the transaction board, and the account lists.
+A single centered column. The top bar, the page and the footer share one 50rem shell, so the mark lines up with the column's edge and stays put when a wallet connects. The landing stacks, centered: headline, a short lede that says what rent is and that Solana cut it on 9 December 2026, Connect wallet, the fee line, the trust strip and the "How it works" board (the column's full width). Once a wallet is connected, the session reads top to bottom: a centered header (title, total on the board, the fee in one line), the claim action 1rem below it, then the breakdown, the transaction board, and the account lists.
 
 Spacing uses the nine-step scale (`--space-1` to `--space-9`). Sections inside a session are 3rem apart, and blocks within a section 1rem apart. Below 30rem the side padding drops to 1rem, and once a wallet is connected the wordmark gives way to the mark alone so the account chip and Disconnect fit.
 
@@ -230,7 +230,7 @@ Four short promises under the landing CTA, each with a check icon in muted ink: 
 
 ### Disclosures
 
-"Why is there SOL in my token accounts?", "What each transaction does", "Every account included" and "Skipped, left exactly as they are" are native `<details>`, collapsed by default. The one exception is "Nothing to reclaim": there the skipped list opens from the start, because its reasons are the whole answer. The account lists show a count on the right, kept on one line. Skip reasons are short sentences, never codes.
+"What each transaction does", "Every account included" and "Skipped, left exactly as they are" are native `<details>`, collapsed by default. The one exception is "Nothing to reclaim": there the skipped list opens from the start, because its reasons are the whole answer. The account lists show a count on the right, kept on one line. Skip reasons are short sentences, never codes.
 
 ## Do's and Don'ts
 

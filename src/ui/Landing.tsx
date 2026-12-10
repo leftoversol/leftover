@@ -63,14 +63,6 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
           </li>
         </ol>
       </section>
-
-      <details className="disclosure why">
-        <summary>Why is there SOL in my token accounts?</summary>
-        <p>
-          Every token account holds a rent deposit. SIMD-0437 is lowering the minimum in steps, so older accounts hold
-          more than they need. Each step frees a little more.
-        </p>
-      </details>
     </div>
   );
 }
