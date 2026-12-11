@@ -6,7 +6,7 @@ import {
   type Signature,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmBatch, simulateBatch, sponsorBatch } from './send.ts';
+import { createConfirmer, simulateBatch, sponsorBatch } from './send.ts';
 import type { ReclaimBatch } from './types.ts';
 
 describe('simulateBatch', () => {
@@ -59,7 +59,7 @@ function rpcFrom(polls: Poll[]) {
   return {
     getBlockHeight: () => answer((p) => p.height),
     getSignatureStatuses: () => answer((p) => (i++, { value: [p.status] })),
-  } as unknown as Parameters<typeof confirmBatch>[0];
+  } as unknown as Parameters<typeof createConfirmer>[0];
 }
 
 const SIG = 'sig' as Signature;
@@ -67,13 +67,13 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 async function run(polls: Poll[], lastValid = 100n) {
-  const outcome = confirmBatch(rpcFrom(polls), SIG, lastValid);
+  const outcome = createConfirmer(rpcFrom(polls))(SIG, lastValid);
   outcome.catch(() => {});
   await vi.runAllTimersAsync();
   return outcome;
 }
 
-describe('confirmBatch', () => {
+describe('createConfirmer', () => {
   it('waits through pending polls until confirmed', async () => {
     const outcome = await run([
       { height: 90n, status: null },
@@ -105,6 +105,27 @@ describe('confirmBatch', () => {
       status: 'confirmed',
     });
     await expect(run([busy, busy, busy, busy, busy])).rejects.toBe(busy);
+  });
+
+  it('watches every batch in flight with one status read per poll', async () => {
+    const reads: string[][] = [];
+    const landed = new Map<string, number>([['a', 1], ['b', 3]]);
+    let poll = 0;
+    const rpc = {
+      getBlockHeight: () => ({ send: async () => BigInt(90 + poll) }),
+      getSignatureStatuses: (sigs: string[]) => ({
+        send: async () => {
+          reads.push([...sigs]);
+          poll++;
+          return { value: sigs.map((s) => (poll >= (landed.get(s) ?? Infinity) ? { err: null, confirmationStatus: 'confirmed' } : null)) };
+        },
+      }),
+    } as unknown as Parameters<typeof createConfirmer>[0];
+    const confirm = createConfirmer(rpc);
+    const outcomes = Promise.all([confirm('a' as Signature, 100n), confirm('b' as Signature, 100n), confirm('c' as Signature, 92n)]);
+    await vi.runAllTimersAsync();
+    expect(await outcomes).toEqual([{ status: 'confirmed' }, { status: 'confirmed' }, { status: 'expired' }]);
+    expect(reads).toEqual([['a', 'b', 'c'], ['b', 'c'], ['b', 'c'], ['c']]);
   });
 });
 

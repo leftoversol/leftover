@@ -85,6 +85,12 @@ export async function checkSponsored(wire: Uint8Array, payer: Address, feeWallet
     return no('the owner signature does not verify');
   }
 
+  // Every index must name an account in the message; the network refuses one that doesn't, but only after a
+  // simulation call here.
+  if (instructions.some((ix) => ix.programAddressIndex >= keys.length || ix.accountIndices?.some((i) => i >= keys.length))) {
+    return no('an instruction names an account the message does not list');
+  }
+
   // Rule 3: no instruction names the payer, as program or as account. The header already makes it the fee payer.
   if (instructions.some((ix) => ix.programAddressIndex === PAYER || ix.accountIndices?.includes(PAYER))) {
     return no('an instruction uses the sponsor');

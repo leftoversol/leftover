@@ -43,7 +43,7 @@ function live(): Reclaimer {
     },
     simulate: (batch) => core.simulateBatch(rpc, batch),
     send: (bytes) => core.sponsorBatch(new URL('/api/sponsor', location.origin).href, bytes),
-    confirm: (signature, height) => core.confirmBatch(rpc, signature, height),
+    confirm: core.createConfirmer(rpc),
   };
 }
 

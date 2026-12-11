@@ -6,16 +6,24 @@ import { TOKEN_PROGRAMS } from './rpc.ts';
 
 const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 const KEY = 'stats';
+// When the last refresh started, kept apart so a failing refresh still waits STALE_MS before the next one.
+const ATTEMPT_KEY = 'stats-attempt';
 const STALE_MS = 5 * 60_000;
-// The Workers Free plan allows 50 subrequests per invocation: at most 3 signature pages, 30 transactions and
-// 2 price calls per refresh. A burst bigger than that is caught up over the next refreshes.
-const PAGE = 1000;
-const MAX_PAGES = 3;
+// The Workers Free plan allows 50 subrequests per invocation: one signature page, 30 transactions and 2 price
+// calls per refresh. A burst bigger than that is caught up over the next refreshes.
 const CONCURRENCY = 5;
 const MAX_TX = 30;
 const TIMEOUT_MS = 20_000;
 
-export type Stats = { lamports: string; claims: number; newest: string | null; updatedAt: string; solUsd: number };
+/** newest: every signature up to it is counted. scan: a catch-up in progress, from head back to before. */
+export type Stats = {
+  lamports: string;
+  claims: number;
+  newest: string | null;
+  scan: { head: string; before: string } | null;
+  updatedAt: string;
+  solUsd: number;
+};
 export interface Kv {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
@@ -39,9 +47,11 @@ export type ClaimTx = {
   };
 };
 
-const isTransfer = (data: string) => {
+/** The lamports of a System transfer, or null when the data is not one. */
+const transferred = (data: string): bigint | null => {
   const bytes = getBase58Encoder().encode(data);
-  return bytes.length === 12 && new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) === 2;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return bytes.length === 12 && view.getUint32(0, true) === 2 ? view.getBigUint64(4, true) : null;
 };
 
 /**
@@ -56,16 +66,23 @@ export function claimGross(tx: ClaimTx | null, feeWallet: string): bigint | null
   const loaded = tx.meta.loadedAddresses;
   const keys = [...message.accountKeys, ...(loaded?.writable ?? []), ...(loaded?.readonly ?? [])];
   if (!message.instructions.some((ix) => TOKEN_PROGRAMS.has(keys[ix.programIdIndex]))) return null;
+  const signers = message.header.numRequiredSignatures;
   // Not only the last instruction: wallets such as Phantom append their own guard instructions after it.
-  const paysFee = message.instructions.some(
-    (ix) => keys[ix.programIdIndex] === SYSTEM_PROGRAM && keys[ix.accounts[1]] === feeWallet && isTransfer(ix.data),
-  );
-  if (!paysFee) return null;
+  let fee = 0n;
+  for (const ix of message.instructions) {
+    if (keys[ix.programIdIndex] !== SYSTEM_PROGRAM || keys[ix.accounts[1]] !== feeWallet || ix.accounts[0] >= signers) continue;
+    fee += transferred(ix.data) ?? 0n;
+  }
+  if (fee === 0n) return null;
   let gross = 0n;
-  for (let i = message.header.numRequiredSignatures; i < keys.length; i++) {
+  for (let i = signers; i < keys.length; i++) {
     if (keys[i] !== feeWallet) gross += BigInt(tx.meta.preBalances[i]) - BigInt(tx.meta.postBalances[i]);
   }
-  return gross;
+  // Anyone can send a transaction shaped like a claim. Capping it at what its fee pays for makes inflating the
+  // total cost 0.999% of the inflation, paid to the fee wallet.
+  // fee = floor(gross * 999 / 100000), so gross < (fee + 1) * 100000 / 999.
+  const cap = ((fee + 1n) * 100_000n - 1n) / 999n;
+  return gross < 0n ? 0n : gross > cap ? cap : gross;
 }
 
 async function solUsd(signal: AbortSignal): Promise<number | null> {
@@ -89,27 +106,18 @@ async function solUsd(signal: AbortSignal): Promise<number | null> {
 }
 
 /**
- * The next state: the old one plus the oldest claims since state.newest, at most MAX_TX of them. It depends only
- * on the old state and the chain, so two refreshes that start from the same state can't count a claim twice.
+ * The next state. It pages newest first through the gap between state.newest and the head seen when the gap
+ * opened, MAX_TX signatures per refresh, so any backlog is caught up over several refreshes and a flood of junk
+ * transactions only delays the total. It depends only on the old state and the chain, so two refreshes that start
+ * from the same state can't count a claim twice.
  */
 export async function refresh(rpc: Rpc, feeWallet: string, state: Stats | null, now: number): Promise<Stats> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const wallet = address(feeWallet);
   const until = (state?.newest ?? undefined) as Signature | undefined;
-  const pending = [];
-  let before: Signature | undefined;
-  for (let page = 0; ; page++) {
-    // shortcut: more than MAX_PAGES * PAGE new signatures in one refresh can't be ordered oldest first, so the
-    // refresh fails and the stored total stays; replace with a stored backfill cursor if the wallet ever gets that busy.
-    if (page === MAX_PAGES) throw new Error('too many new signatures');
-    const sigs = await rpc.getSignaturesForAddress(wallet, { limit: PAGE, until, before }).send({ abortSignal: signal });
-    pending.push(...sigs);
-    if (sigs.length < PAGE) break;
-    before = sigs[sigs.length - 1].signature;
-  }
-  const next = pending.reverse().slice(0, MAX_TX);
+  const before = state?.scan?.before as Signature | undefined;
+  const sigs = await rpc.getSignaturesForAddress(address(feeWallet), { limit: MAX_TX, until, before }).send({ abortSignal: signal });
   // A few at a time: RPC plans cap requests per second, and 30 at once draws a 429.
-  const ok = next.filter((s) => s.err === null);
+  const ok = sigs.filter((s) => s.err === null);
   const txs = [];
   for (let i = 0; i < ok.length; i += CONCURRENCY) {
     txs.push(
@@ -130,10 +138,13 @@ export async function refresh(rpc: Rpc, feeWallet: string, state: Stats | null, 
       claims++;
     }
   }
+  const head = state?.scan?.head ?? sigs[0]?.signature ?? null;
+  const done = sigs.length < MAX_TX;
   return {
     lamports: lamports.toString(),
     claims,
-    newest: next.at(-1)?.signature ?? state?.newest ?? null,
+    newest: done ? (head ?? state?.newest ?? null) : (state?.newest ?? null),
+    scan: done || !head ? null : { head, before: sigs[sigs.length - 1].signature },
     updatedAt: new Date(now).toISOString(),
     solUsd: (await solUsd(AbortSignal.timeout(5_000))) ?? state?.solUsd ?? 0,
   };
@@ -160,12 +171,23 @@ export async function handleStats(env: Env, waitUntil: (task: Promise<unknown>) 
     return unavailable();
   }
   let stored: Stats | null = null;
+  let attempted = 0;
   try {
     stored = JSON.parse((await kv.get(KEY)) ?? 'null') as Stats | null;
+    attempted = Number((await kv.get(ATTEMPT_KEY)) ?? 0);
   } catch {
     console.error('stats: KV read failed');
   }
-  if (stored && now - Date.parse(stored.updatedAt) < STALE_MS) return answer(stored);
+  // One refresh per STALE_MS, failed ones included, however many visitors arrive meanwhile.
+  if (now - Math.max(attempted, stored ? Date.parse(stored.updatedAt) : 0) < STALE_MS) {
+    return stored ? answer(stored) : unavailable();
+  }
+  try {
+    await kv.put(ATTEMPT_KEY, String(now));
+  } catch {
+    console.error('stats: KV write failed');
+    return stored ? answer(stored) : unavailable();
+  }
 
   const update = refresh(createSolanaRpc(rpcUrl), feeWallet, stored, now).then(async (next) => {
     await kv.put(KEY, JSON.stringify(next));

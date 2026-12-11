@@ -63,24 +63,58 @@ const POLL_MS = 2_000;
 // connection), so a few failed polls in a row are waited out before the error is passed on.
 const MAX_POLL_ERRORS = 5;
 
-/** Polls until the batch is confirmed, fails on chain, or its blockhash expires. */
-export async function confirmBatch(
-  rpc: Rpc<GetSignatureStatusesApi & GetBlockHeightApi>,
-  signature: Signature,
+// One status read covers this many signatures; the proxy's 16 KiB body limit fits about 100.
+const MAX_WATCHED = 100;
+
+function outcomeOf(
+  status: { err: unknown; confirmationStatus: string | null } | null,
+  height: bigint,
   lastValidBlockHeight: bigint,
-): Promise<BatchOutcome> {
-  for (let errors = 0; ; await new Promise((resolve) => setTimeout(resolve, POLL_MS))) {
-    try {
-      // Height first: a status read after it cannot miss a landing in a block at or below that height.
-      const height = await rpc.getBlockHeight({ commitment: 'confirmed' }).send();
-      const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-      errors = 0;
-      if (status?.err) return { status: 'failed', err: status.err };
-      if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized')
-        return { status: 'confirmed' };
-      if (height > lastValidBlockHeight) return { status: 'expired' };
-    } catch (err) {
-      if (++errors >= MAX_POLL_ERRORS) throw err;
+): BatchOutcome | null {
+  if (status?.err) return { status: 'failed', err: status.err };
+  if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return { status: 'confirmed' };
+  return height > lastValidBlockHeight ? { status: 'expired' } : null;
+}
+
+/**
+ * Returns a function that watches a sent batch until it is confirmed, fails on chain, or its blockhash expires.
+ * Every batch in flight shares one poll, a block height read and one status read for all of them, so a claim of
+ * any size costs two requests every 2 seconds.
+ */
+export function createConfirmer(rpc: Rpc<GetSignatureStatusesApi & GetBlockHeightApi>) {
+  type Watch = { signature: Signature; lastValidBlockHeight: bigint; resolve(outcome: BatchOutcome): void; reject(err: unknown): void };
+  const pending: Watch[] = [];
+  let running = false;
+
+  async function poll() {
+    running = true;
+    // Batches sent together join the first poll instead of each starting their own.
+    await null;
+    for (let errors = 0; pending.length > 0; await new Promise((resolve) => setTimeout(resolve, POLL_MS))) {
+      const watched = pending.slice(0, MAX_WATCHED);
+      try {
+        // Height first: a status read after it cannot miss a landing in a block at or below that height.
+        const height = await rpc.getBlockHeight({ commitment: 'confirmed' }).send();
+        const { value } = await rpc.getSignatureStatuses(watched.map((w) => w.signature)).send();
+        errors = 0;
+        watched.forEach((w, i) => {
+          const outcome = outcomeOf(value[i] ?? null, height, w.lastValidBlockHeight);
+          if (!outcome) return;
+          pending.splice(pending.indexOf(w), 1);
+          w.resolve(outcome);
+        });
+      } catch (err) {
+        if (++errors < MAX_POLL_ERRORS) continue;
+        errors = 0;
+        for (const w of pending.splice(0)) w.reject(err);
+      }
     }
+    running = false;
   }
+
+  return (signature: Signature, lastValidBlockHeight: bigint) =>
+    new Promise<BatchOutcome>((resolve, reject) => {
+      pending.push({ signature, lastValidBlockHeight, resolve, reject });
+      if (!running) void poll();
+    });
 }

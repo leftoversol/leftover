@@ -8,6 +8,8 @@ import {
   generateKeyPair,
   getAddressDecoder,
   getAddressFromPublicKey,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   getSignatureFromTransaction,
@@ -224,6 +226,17 @@ describe('checkSponsored', () => {
   it('refuses a transaction without the fee transfer or without a token instruction', async () => {
     expect(await reason(await built([limit(), close()]))).toBe('the last instruction is not the fee transfer');
     expect(await reason(await built([limit(), fee()]))).toBe('no token instruction');
+  });
+
+  it('refuses an account index past the end of the message', async () => {
+    const decoded = getTransactionDecoder().decode(await built([limit(), close(), fee()]));
+    const message = getCompiledTransactionMessageDecoder().decode(decoded.messageBytes);
+    if (!('instructions' in message)) throw new Error('expected a legacy message');
+    const instructions = message.instructions.map((ix, i) => (i === 1 ? { ...ix, accountIndices: [200, ...(ix.accountIndices ?? []).slice(1)] } : ix));
+    const messageBytes = getCompiledTransactionMessageEncoder().encode({ ...message, instructions });
+    const signatures = { ...decoded.signatures, [OWNER]: await signBytes(ownerKeys.privateKey, messageBytes) };
+    const tampered = getTransactionEncoder().encode({ messageBytes, signatures } as Transaction);
+    expect(await reason(new Uint8Array(tampered))).toBe('an instruction names an account the message does not list');
   });
 
   it('refuses bytes after the message and bytes that do not decode', async () => {

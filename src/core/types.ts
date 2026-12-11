@@ -4,7 +4,7 @@
 // Changes from the first draft:
 // - ReclaimBatch.transaction is now the unsigned wire bytes (Uint8Array), which is what the wallet's
 //   solana:signTransaction takes. Send the wallet's signedTransaction bytes with sponsorBatch().
-// - ReclaimBatch.lastValidBlockHeight was added; confirmBatch() needs it to tell "expired" from "pending".
+// - ReclaimBatch.lastValidBlockHeight was added; the confirmer needs it to tell "expired" from "pending".
 //   All batches from one buildBatches() call share one blockhash (about a minute of life), so send them all
 //   before confirming any.
 // - SkipReason gained 'confidential-balance' (Token-2022 confidential balance left, so close would fail)

@@ -89,6 +89,51 @@ describe('claimGross', () => {
     expect(claimGross(rewrap, FEE)).toBe(back);
   });
 
+  it('caps a claim at what its fee pays for, so the total costs 0.999% to inflate', () => {
+    const fee = 10_000n;
+    const inflated = tx(
+      1,
+      [
+        { key: 'owner', pre: 10_000_000n, post: 1_000_000_000_000n },
+        { key: FEE, pre: 0n, post: fee },
+        { key: 'wsol', pre: 1_000_000_000_000n, post: 0n },
+        program(TOKEN),
+        program(SYSTEM),
+      ],
+      [
+        { program: TOKEN, accounts: ['wsol', 'owner', 'owner'] },
+        { program: SYSTEM, accounts: ['owner', FEE], data: transfer(fee) },
+      ],
+    );
+    expect(claimGross(inflated, FEE)).toBe(((fee + 1n) * 100_000n - 1n) / 999n);
+  });
+
+  it('never counts less than zero, and ignores a fee sent from an account that did not sign', () => {
+    const drain = tx(
+      1,
+      [
+        { key: 'owner', pre: 10_000_000n, post: 9_000_000n },
+        { key: FEE, pre: 0n, post: 10_000n },
+        { key: 'sink', pre: 0n, post: 5_000_000_000n },
+        { key: 'other', pre: 5_000_000_000n, post: 0n },
+        program(TOKEN),
+        program(SYSTEM),
+      ],
+      [
+        { program: TOKEN, accounts: ['sink', 'owner', 'owner'] },
+        { program: SYSTEM, accounts: ['owner', FEE], data: transfer(10_000n) },
+      ],
+    );
+    // The owner sends 5 SOL to a non-signer in the same transaction, so what left the non-signers is negative.
+    drain.meta!.preBalances = [6_000_000_000n, 0n, 0n, 0n, 1n, 1n];
+    drain.meta!.postBalances = [999_990_000n, 10_000n, 0n, 5_000_000_000n, 1n, 1n];
+    expect(claimGross(drain, FEE)).toBe(0n);
+    const unsigned = closeAndExcess();
+    const fee = unsigned.transaction.message.instructions.at(-1)!;
+    unsigned.transaction.message.instructions = [...unsigned.transaction.message.instructions.slice(0, -1), { ...fee, accounts: [2, 1] }];
+    expect(claimGross(unsigned, FEE)).toBeNull();
+  });
+
   it('skips a failed transaction', () => {
     const failed = closeAndExcess();
     failed.meta = { ...failed.meta!, err: { InstructionError: [1, { Custom: 0 }] } };
@@ -168,14 +213,15 @@ describe('refresh', () => {
   beforeEach(() => vi.stubGlobal('fetch', async () => Response.json({ solana: { usd: 100 } })));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('counts the oldest new claims first, at most 30 a time, and catches up', async () => {
-    const { rpc, calls } = chain(1500);
-    const first = await refresh(rpc, WALLET, null, 0);
-    expect(calls.signatures).toBe(2);
-    expect(calls.transactions).toBe(30);
-    expect(first).toMatchObject({ lamports: String(30n * PER_CLAIM), claims: 30, newest: 'sig29', solUsd: 100 });
-    const second = await refresh(rpc, WALLET, first, 0);
-    expect(second).toMatchObject({ claims: 60, newest: 'sig59' });
+  it('catches up a backlog of any size 30 at a time, then only reads what is new', async () => {
+    const { rpc, calls, sigs } = chain(3500);
+    let state = await refresh(rpc, WALLET, null, 0);
+    expect(calls).toEqual({ signatures: 1, transactions: 30 });
+    expect(state).toMatchObject({ lamports: String(30n * PER_CLAIM), claims: 30, newest: null, scan: { head: 'sig3499', before: 'sig3470' }, solUsd: 100 });
+    while (state.scan) state = await refresh(rpc, WALLET, state, 0);
+    expect(state).toMatchObject({ claims: 3500, newest: 'sig3499', scan: null, lamports: String(3500n * PER_CLAIM) });
+    sigs.unshift({ signature: 'sig3500', err: null });
+    expect(await refresh(rpc, WALLET, state, 0)).toMatchObject({ claims: 3501, newest: 'sig3500', scan: null });
   });
 
   it('gives the same answer to two refreshes from the same state', async () => {
@@ -191,23 +237,26 @@ describe('refresh', () => {
     const { rpc, calls, sigs } = chain(3);
     sigs[0].err = { InstructionError: [0, 'x'] };
     vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
-    const next = await refresh(rpc, WALLET, { lamports: '0', claims: 0, newest: null, updatedAt: '', solUsd: 42 }, 0);
+    const next = await refresh(rpc, WALLET, { lamports: '0', claims: 0, newest: null, scan: null, updatedAt: '', solUsd: 42 }, 0);
     expect(calls.transactions).toBe(2);
     expect(next).toMatchObject({ claims: 2, newest: 'sig2', solUsd: 42 });
   });
 });
 
 describe('GET /api/stats', () => {
-  const memory = (value?: Stats): Kv & { value?: string } => {
-    const kv = {
-      value: value && JSON.stringify(value),
-      get: async () => kv.value ?? null,
-      put: async (_: string, v: string) => void (kv.value = v),
+  const memory = (value?: Stats): Kv & { value?: string; store: Map<string, string> } => {
+    const store = new Map<string, string>(value ? [['stats', JSON.stringify(value)]] : []);
+    return {
+      store,
+      get value() {
+        return store.get('stats');
+      },
+      get: async (key: string) => store.get(key) ?? null,
+      put: async (key: string, v: string) => void store.set(key, v),
     };
-    return kv;
   };
   const env = (kv: Kv) => ({ kv, rpcUrl: 'https://rpc.example.invalid/?api-key=secret-key', feeWallet: WALLET });
-  const stored: Stats = { lamports: '2500000000', claims: 7, newest: 'sig9', updatedAt: new Date(0).toISOString(), solUsd: 80 };
+  const stored: Stats = { lamports: '2500000000', claims: 7, newest: 'sig9', scan: null, updatedAt: new Date(0).toISOString(), solUsd: 80 };
   let errors: string[];
   beforeEach(() => {
     errors = [];
@@ -234,6 +283,21 @@ describe('GET /api/stats', () => {
     await tasks[0];
     expect(kv.value).toBe(JSON.stringify(stored));
     expect(errors).toEqual(['stats: refresh failed']);
+  });
+
+  it('starts one refresh per 5 minutes, failed ones included, however many visitors arrive', async () => {
+    const fetch = vi.fn(async () => new Response('', { status: 502 }));
+    vi.stubGlobal('fetch', fetch);
+    const kv = memory(stored);
+    const tasks: Promise<unknown>[] = [];
+    await handleStats(env(kv), (task) => tasks.push(task), 10 * 60_000);
+    await Promise.all(tasks);
+    const calls = fetch.mock.calls.length;
+    for (const minute of [10.1, 11, 14]) await handleStats(env(kv), (task) => tasks.push(task), minute * 60_000);
+    expect(tasks).toHaveLength(1);
+    expect(fetch.mock.calls.length).toBe(calls);
+    await handleStats(env(kv), (task) => tasks.push(task), 15.1 * 60_000);
+    expect(tasks).toHaveLength(2);
   });
 
   it('answers 503 when there is no total and the network fails, without echoing the upstream', async () => {
