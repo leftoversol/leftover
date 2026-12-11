@@ -31,3 +31,8 @@ dist-ssr
 
 # Wrangler local state
 .wrangler
+
+# Local secrets
+.env
+.env.*
+.dev.vars

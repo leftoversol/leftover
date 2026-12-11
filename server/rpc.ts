@@ -1,32 +1,53 @@
 // JSON-RPC proxy: the browser talks only to /api/rpc, so the upstream URL (and any key in it) stays server-side.
 // functions/api/rpc.ts serves it on Cloudflare Pages; vite.config.ts serves it in development.
 
-// Only what the app calls. getBalance is for showing the wallet's SOL balance.
-const METHODS = new Set([
-  'getTokenAccountsByOwner',
-  'getMinimumBalanceForRentExemption',
-  'getLatestBlockhash',
-  'getBlockHeight',
-  'getBalance',
-  'simulateTransaction',
-  'sendTransaction',
-  'getSignatureStatuses',
-]);
-// The one simulateTransaction shape the app sends: base64 bytes, no signature check, no blockhash swap. That
-// leaves out the options that make a simulation costly or turn it into an account reader ("accounts").
-const SIMULATE_OPTIONS = new Set(['encoding', 'sigVerify', 'replaceRecentBlockhash', 'commitment']);
+type Check = (value: unknown) => boolean;
+const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
+const isString: Check = (v) => typeof v === 'string';
+const isAddress: Check = (v) => typeof v === 'string' && v.length <= 44;
+const isCommitment: Check = (v) => v === 'processed' || v === 'confirmed' || v === 'finalized';
+const is = (expected: unknown): Check => (v) => v === expected;
 
-function cheapSimulation(params: unknown[] | undefined): boolean {
-  if (params?.length !== 2 || typeof params[0] !== 'string') return false;
-  const options = params[1];
-  if (typeof options !== 'object' || options === null || Array.isArray(options)) return false;
-  const { encoding, sigVerify, replaceRecentBlockhash } = options as Record<string, unknown>;
-  return (
-    Object.keys(options).every((key) => SIMULATE_OPTIONS.has(key)) &&
-    encoding === 'base64' &&
-    sigVerify === false &&
-    replaceRecentBlockhash === false
-  );
+/** An options object holding only the keys in spec, each passing its check, with every key in required present. */
+function options(spec: Record<string, Check>, required: string[] = []): Check {
+  return (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([key, v]) => Object.hasOwn(spec, key) && spec[key](v)) &&
+    required.every((key) => Object.hasOwn(value, key));
+}
+const optional = (check: Check): Check => (v) => v === undefined || check(v);
+const commitmentOnly = optional(options({ commitment: isCommitment }));
+
+// Only what the app calls, each with the params it sends. That leaves out the options that make a call costly
+// or turn it into something else: jsonParsed encoding, searchTransactionHistory, skipPreflight, maxRetries,
+// and a simulation that checks signatures, swaps the blockhash or reads accounts.
+const METHODS: Record<string, Check[]> = {
+  getTokenAccountsByOwner: [
+    isAddress,
+    options({ programId: (v) => TOKEN_PROGRAMS.has(v as string) }, ['programId']),
+    options({ encoding: is('base64'), commitment: isCommitment }, ['encoding']),
+  ],
+  getMinimumBalanceForRentExemption: [(v) => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 10_240, commitmentOnly],
+  getLatestBlockhash: [commitmentOnly],
+  getBlockHeight: [commitmentOnly],
+  getBalance: [isAddress, commitmentOnly],
+  simulateTransaction: [
+    isString,
+    options(
+      { encoding: is('base64'), sigVerify: is(false), replaceRecentBlockhash: is(false), commitment: isCommitment },
+      ['encoding', 'sigVerify', 'replaceRecentBlockhash'],
+    ),
+  ],
+  sendTransaction: [isString, options({ encoding: is('base64'), preflightCommitment: isCommitment }, ['encoding'])],
+  getSignatureStatuses: [(v) => Array.isArray(v) && v.length > 0 && v.length <= 256 && v.every(isString), optional(options({}))],
+};
+
+function allowedParams(method: string, params: unknown[] | undefined): boolean {
+  const checks = METHODS[method];
+  const list = params ?? [];
+  return list.length <= checks.length && checks.every((check, i) => check(list[i]));
 }
 // A signed 1232-byte transaction is about 1.7 KB in base64; a status poll for 100 signatures is about 9 KB.
 const MAX_BODY = 16 * 1024;
@@ -48,7 +69,7 @@ export async function handleRpc(request: Request, upstream: string | undefined):
   const origin = request.headers.get('origin');
   // Browsers always send Origin on a POST. This stops other sites from using the proxy from their pages;
   // scripts can forge it, which is what the WAF rate limit is for.
-  if (!origin || URL.parse(origin)?.host !== new URL(request.url).host) {
+  if (origin !== new URL(request.url).origin) {
     return rpcError(403, null, 'This endpoint only serves the Leftover app.');
   }
   if (!request.headers.get('content-type')?.startsWith('application/json')) {
@@ -58,7 +79,7 @@ export async function handleRpc(request: Request, upstream: string | undefined):
   if (length > MAX_BODY) return rpcError(413, null, 'The request is too large.');
 
   const text = await request.text();
-  if (text.length > MAX_BODY) return rpcError(413, null, 'The request is too large.');
+  if (new TextEncoder().encode(text).length > MAX_BODY) return rpcError(413, null, 'The request is too large.');
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -73,10 +94,8 @@ export async function handleRpc(request: Request, upstream: string | undefined):
   if (jsonrpc !== '2.0' || typeof method !== 'string' || (params !== undefined && !Array.isArray(params))) {
     return rpcError(400, safeId, 'The request is not valid JSON-RPC.');
   }
-  if (!METHODS.has(method)) return rpcError(403, safeId, `The method ${method.slice(0, 64)} is not allowed.`);
-  if (method === 'simulateTransaction' && !cheapSimulation(params)) {
-    return rpcError(403, safeId, 'These simulateTransaction options are not allowed.');
-  }
+  if (!Object.hasOwn(METHODS, method)) return rpcError(403, safeId, `The method ${method.slice(0, 64)} is not allowed.`);
+  if (!allowedParams(method, params)) return rpcError(403, safeId, `These ${method} params are not allowed.`);
 
   if (!upstream) {
     console.error('rpc proxy: RPC_URL is not set');

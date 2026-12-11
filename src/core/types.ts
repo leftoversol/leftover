@@ -17,7 +17,8 @@
 //   delegation). 'wrapped-sol' now means wrapped SOL that cannot be recreated at its address (not the
 //   owner's associated token account, or a Token-2022 one with extensions the new account would not have).
 // - The proxy at /api/rpc allows only: getTokenAccountsByOwner, getMinimumBalanceForRentExemption,
-//   getLatestBlockhash, getBlockHeight, getBalance, sendTransaction, getSignatureStatuses.
+//   getLatestBlockhash, getBlockHeight, getBalance, simulateTransaction, sendTransaction, getSignatureStatuses,
+//   each only with the params the app sends (server/rpc.ts).
 import type { Address } from '@solana/kit';
 
 export type TokenProgram = 'spl-token' | 'token-2022';
