@@ -355,15 +355,10 @@ a {
 
 /* The big action of a view: Connect wallet, Claim X SOL, Scan again, Try the rest again. */
 .claim-button.primary {
-  inline-size: min(100%, 22rem);
+  justify-self: stretch;
+  inline-size: 100%;
   min-height: 3.25rem;
   font-size: var(--text-lg);
-}
-
-@media (max-width: 30rem) {
-  .claim-button.primary {
-    inline-size: 100%;
-  }
 }
 
 .actions {
@@ -1228,10 +1223,7 @@ tr[data-tone='bad'] .status-label {
   justify-self: stretch;
 }
 
-/* Claim spans the column at every width: it is the one action the session exists for. */
 .claim .claim-button.primary {
-  justify-self: stretch;
-  inline-size: 100%;
   font-variant-numeric: tabular-nums;
 }
 

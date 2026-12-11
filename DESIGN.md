@@ -182,7 +182,7 @@ One radius, 4px, for buttons, panels, the callout, notices, disclosures, the acc
 ### Buttons
 
 - **Primary**: ink fill, paper label, 3rem tall. One per view.
-- **Claim** (`.claim-button`): the primary at 3.25rem with an 1.125rem tabular label, at most 22rem wide and left-aligned on the landing (full width below 30rem). In the session it always spans the column. It is Connect wallet on the landing and carries the net amount on the review ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run, and "Scan again" when the test run before signing finds a batch that would fail.
+- **Claim** (`.claim-button`): the primary at 3.25rem with an 1.125rem tabular label, spanning the column at every width. It is Connect wallet on the landing and carries the net amount on the review ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run, and "Scan again" when the test run before signing finds a batch that would fail.
 - **Default**: transparent with a `paper-300` edge, 2.75rem tall.
 - **Quiet**: no edge until hover (Cancel, Disconnect, Copy error details). From 30rem up, a quiet button under the claim action pulls its label onto the column edge.
 - **Small**: 2.5rem tall, used in the top bar.
