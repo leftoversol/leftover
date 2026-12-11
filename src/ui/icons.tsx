@@ -54,3 +54,16 @@ export const IconCode = () => (
     <path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" />
   </svg>
 );
+
+export const IconCheckCircle = () => (
+  <svg {...base}>
+    <circle cx="8" cy="8" r="6.25" />
+    <path d="M5.25 8.25l1.875 1.875L10.75 6.25" />
+  </svg>
+);
+
+export const IconExternal = () => (
+  <svg {...base} width={12} height={12}>
+    <path d="M5.5 3.5h7v7M12.5 3.5l-9 9" />
+  </svg>
+);

@@ -4,12 +4,11 @@ import { address, type Address } from '@solana/kit';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Accounts, Skipped } from './Accounts.tsx';
 import { Amount } from './Amount.tsx';
-import { Board, type Row } from './Board.tsx';
 import { declinedInWallet, errorSummary, explainError, refusedByNode, signatureOf, transactionError } from './chain.ts';
-import { Flap } from './Flap.tsx';
 import { IconCopy } from './icons.tsx';
 import { count, short, sol } from './format.ts';
 import { reclaimer, type ReclaimBatch, type ReclaimItem, type ScanResult } from './reclaim.ts';
+import { Transactions, type Row } from './Transactions.tsx';
 import { LamportsContext } from './units.ts';
 
 type Loaded = { scan: ScanResult; batches: ReclaimBatch[]; balance: bigint };
@@ -270,13 +269,10 @@ function Header({
           Looking up every token account owned by <span className="address">{short(owner)}</span>. This only reads; nothing
           is signed.
         </p>
-        <div className="board board-total is-loading" aria-hidden="true">
-          <span className="flap flap-lg">
-            {Array.from({ length: 7 }, (_, i) => (
-              <span className="flap-cell" key={i}>
-                &nbsp;
-              </span>
-            ))}
+        <div className="figure" aria-hidden="true">
+          <span className="figure-label">You receive</span>
+          <span className="figure-value">
+            <span className="figure-wait" />
           </span>
         </div>
       </header>
@@ -306,9 +302,17 @@ function Header({
       <header className="phase">
         {heading('Nothing to reclaim')}
         <p className="lede">
-          {total === 0
-            ? `${short(owner)} has no token accounts, so there is no rent to get back.`
-            : `None of the ${count(total, 'token account', 'token accounts')} owned by ${short(owner)} has rent Leftover can return. The list below gives the reason for each.`}
+          {total === 0 ? (
+            <>
+              <span className="address">{short(owner)}</span> has no token accounts, so there is no rent to get back.
+            </>
+          ) : (
+            <>
+              None of the {count(total, 'token account', 'token accounts')} owned by{' '}
+              <span className="address">{short(owner)}</span> has rent Leftover can return. The list below gives the
+              reason for each.
+            </>
+          )}
         </p>
       </header>
     );
@@ -329,15 +333,7 @@ function Header({
     return (
       <header className="phase">
         {heading(title)}
-        <div className="board board-total">
-          <span className="board-label">{phase.kind === 'running' ? 'Back in your wallet so far' : 'Back in your wallet'}</span>
-          {/* Its own instance, so it starts at zero instead of flapping down from the review total. */}
-          <Flap key="landed" value={sol(back)} />
-          <span className="sr-only">{sol(back)} SOL</span>
-          <span className="board-unit" aria-hidden="true">
-            SOL
-          </span>
-        </div>
+        <Figure label={phase.kind === 'running' ? 'Back in your wallet so far' : 'Back in your wallet'} value={back} />
         <p className="lede">
           {phase.kind === 'running'
             ? `${done} of ${count(batches.length, 'transaction', 'transactions')} confirmed.`
@@ -352,18 +348,23 @@ function Header({
   return (
     <header className="phase">
       {heading('What you can get back')}
-      <div className="board board-total">
-        <span className="board-label">You receive</span>
-        <Flap value={sol(scan.net)} settle />
-        <span className="sr-only">{sol(scan.net)} SOL</span>
-        <span className="board-unit" aria-hidden="true">
-          SOL
-        </span>
-      </div>
+      <Figure label="You receive" value={scan.net} />
       <p className="lede">
         From {count(scan.items.length, 'token account', 'token accounts')}, after Leftover's fee of <Amount value={scan.fee} />.
       </p>
     </header>
+  );
+}
+
+/** The one amount that matters on a step, always in SOL: the "Show lamports" switch leaves it alone. */
+function Figure({ label, value }: { label: string; value: bigint }) {
+  return (
+    <p className="figure">
+      <span className="figure-label">{label}</span>
+      <span className="figure-value">
+        {sol(value)} <span className="unit">SOL</span>
+      </span>
+    </p>
   );
 }
 
@@ -545,11 +546,11 @@ function Details({
       )}
 
       {batches.length > 0 && (
-        <section className="block" aria-labelledby="board-title">
+        <section className="block" aria-labelledby="txs-title">
           <div className="block-head">
-            <h2 id="board-title">Transactions</h2>
+            <h2 id="txs-title">Transactions</h2>
           </div>
-          <Board batches={batches} rows={rows} />
+          <Transactions batches={batches} rows={rows} />
           <details className="disclosure inside">
             <summary>What each transaction does</summary>
             <ul>

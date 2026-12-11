@@ -4,6 +4,7 @@ import * as core from '../core/index.ts';
 import type { BatchOutcome, ReclaimBatch, ScanResult } from '../core/index.ts';
 import * as mock from './dev/mock.ts';
 
+export { PROGRAMS } from '../core/index.ts';
 export type { BatchOutcome, ReclaimBatch, ReclaimItem, ScanResult, SkippedAccount, SkipReason } from '../core/index.ts';
 
 export interface Reclaimer {

@@ -32,12 +32,12 @@ const WHY: Partial<Record<Row['state'], string>> = {
   unknown: 'Leftover lost track of it. Look up the signature in a block explorer before trying again.',
 };
 
-/** The transactions as a departures board: one row each, with a live status column. */
-export function Board({ batches, rows }: { batches: ReclaimBatch[]; rows: Row[] }) {
+/** The transactions as a table: one row each, with a live status column. */
+export function Transactions({ batches, rows }: { batches: ReclaimBatch[]; rows: Row[] }) {
   const inLamports = useContext(LamportsContext);
   return (
-    <div className="board board-table-wrap">
-      <table className="board-table" aria-labelledby="board-title">
+    <div className="txs-wrap">
+      <table className="list txs" aria-labelledby="txs-title">
         <thead>
           <tr>
             <th scope="col">
@@ -89,7 +89,7 @@ export function Board({ batches, rows }: { batches: ReclaimBatch[]; rows: Row[] 
           })}
         </tbody>
       </table>
-      <p className="board-foot">Amounts in {inLamports ? 'lamports' : 'SOL'}. Returns are before the fee.</p>
+      <p className="table-note">Amounts in {inLamports ? 'lamports' : 'SOL'}. Returns are before the fee.</p>
     </div>
   );
 }

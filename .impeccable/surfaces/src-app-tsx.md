@@ -17,14 +17,14 @@ Decision substitution: run as a subagent with no question channel; the roll's as
 
 ## Direction contract
 
-THESIS: Reclaiming is a departures board. Each transaction is a departure row with a status column, and the one number that matters settles into place on split-flap tiles. Refuses the crypto default: dark gradient hero, glowing connect button, stat tiles, purple-to-green.
+THESIS: Leftover reads like good technical documentation. A wary owner trusts a page that states facts plainly: what it does, which programs it calls, what it charges. Refuses the crypto default: dark gradient hero, glowing connect button, stat tiles, purple-to-green.
 
-OWN-WORLD: Station hall. Light: pale concrete ground, board-charcoal panels with warm-white figures; dark: the board itself is the ground. Signal yellow is the one fill for the primary action and the "now" status; green landed, red failed, both always with a word. Overpass (transit signage lineage) for everything, tabular figures. Digits sit on charcoal flap cells with a hairline hinge. Timetable rows: ruled, dense, aligned columns.
+OWN-WORLD: Warm paper docs. Light: paper ground (#F5F2EC), near-black ink, muted stone text, 1px warm hairlines, no shadows; dark: warm soot with paper-tinted text. Ink on paper is the one filled action. Green is the only accent: "Confirmed" and a pale green callout with a check icon. Red only for errors. Hanken Grotesk for everything, tabular figures; monospace for addresses, signatures and instruction names. Small uppercase section labels like a docs sidebar. 4px radius throughout.
 
-STORY: The visitor learns why their accounts hold SOL (the rent cut), connects, sees the exact amount and every account, reads what each transaction does and the fee, signs once in the wallet, watches each transaction land, and leaves with the total and the signatures.
+STORY: The visitor learns why their accounts hold SOL (the rent cut), connects, sees the exact amount and every account, reads which programs each transaction calls and the fee, signs once in the wallet, watches each transaction land, and leaves with the total and the signatures.
 
-FIRST VIEWPORT: Top bar: mark and wordmark leading. One centered column: H1 stating the job, one line under it, a large yellow "Connect wallet", the fee in one line, then four one-line trust points (keys stay in your wallet, token balances stay the same, never asks for a seed phrase, open source). Below: the three steps on a board, and "Why is there SOL in my token accounts?" collapsed. (Revised on the owner's request: centered, far less text, no sample figure.) Review: the total on the board, the fee in one line, then a full-width "Claim X SOL" before the breakdown.
+FIRST VIEWPORT: Top bar with a hairline under it: monochrome mark and wordmark leading. One left-aligned column: H1 stating the job, the lede, an ink "Connect wallet", the fee in one line, then the green callout with four promises (keys stay in your wallet, token balances stay the same, never asks for a seed phrase, open source). Below: "How it works" as three numbered rows between hairlines, and "What you sign": each program with its instructions and Solscan-linked address, plus the fee and the fee wallet. Review: the h1, the figure between hairlines, the fee in one line, then "Claim X SOL" before the breakdown.
 
-FORM: candidate 6 of 7 (split-flap departure board), seed:8e590b7609c321a2. Signature move: the split-flap settle on the headline amount and on the final total; transactions listed as departures with a live status column.
+FORM: hairline docs page. Signature move: the "What you sign" list, every program address and the fee wallet one click from an explorer.
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: unreviewed and undocumented is unfinished; this build ends with the critique and audit, DESIGN.md and its sidecar.

@@ -46,13 +46,13 @@ Responses from the Function carry `cache-control: no-store` and `x-content-type-
 
 ## Deploying
 
-The site is a Cloudflare Pages project named `leftoversol`, deployed by direct upload from this directory. `wrangler.toml` holds the project name, the output folder and the compatibility date. Wrangler runs through `npx` and is not a dependency.
+The site is a Cloudflare Pages project named `leftoversol`, deployed by direct upload from this directory. `wrangler.toml` holds the project name, the output folder and the compatibility date. Wrangler is a pinned dev dependency; `npx --no-install` runs that copy and never fetches another. `.npmrc` turns off install scripts and refuses releases younger than seven days.
 
-1. Log in: `npx wrangler login`.
-2. The first time only, create the project: `npx wrangler pages project create leftoversol --production-branch main`.
-3. Set the upstream endpoint, with its key if it has one: `npx wrangler pages secret put RPC_URL --project-name leftoversol`, then paste the URL at the prompt. `https://api.mainnet-beta.solana.com` will not do: it answers 403 "Your IP or provider is blocked" to requests from Workers.
-4. Build with the fee wallet: `VITE_FEE_WALLET=<address> npm run build`. Vite puts this public address in the browser bundle. Fund it above the rent-exempt minimum for a 0-byte account first, or small fee transfers to it fail.
-5. Deploy from the repository root, so Wrangler finds `functions/`: `npx wrangler pages deploy dist --project-name leftoversol --branch main`. Without `--branch main`, Wrangler uses the current git branch, and any branch other than the production one makes a preview deployment.
+1. Log in: `npx --no-install wrangler login`.
+2. The first time only, create the project: `npx --no-install wrangler pages project create leftoversol --production-branch main`.
+3. Set the upstream endpoint, with its key if it has one: `npx --no-install wrangler pages secret put RPC_URL --project-name leftoversol`, then paste the URL at the prompt. `https://api.mainnet-beta.solana.com` will not do: it answers 403 "Your IP or provider is blocked" to requests from Workers.
+4. Install exactly what the lockfile pins, then build with the fee wallet: `npm ci && VITE_FEE_WALLET=<address> npm run build`. Vite puts this public address in the browser bundle. Fund it above the rent-exempt minimum for a 0-byte account first, or small fee transfers to it fail.
+5. Deploy from the repository root, so Wrangler finds `functions/`: `npx --no-install wrangler pages deploy dist --project-name leftoversol --branch main`. Without `--branch main`, Wrangler uses the current git branch, and any branch other than the production one makes a preview deployment.
 
 `public/_headers` is copied into `dist/` and sets the security headers on every static path. Pages serves `index.html` for any path with no file, because there is no `404.html`, so the single page handles its own routes. The Content Security Policy allows scripts, styles, fonts and network requests from the site's own origin only, and images from the origin and `data:` URLs (wallets publish their icons as `data:` URLs). `connect-src` also allows `ws://localhost:*`, because the Mobile Wallet Adapter on Android reaches the wallet app through a WebSocket on a random local port, and `http://localhost`, because the adapter fetches it once to make Chrome ask for local network access before that WebSocket can open. The policy has not been tried with real wallet extensions yet. Try the ones you support before launch: a wallet that adds its script to the page as a `<script>` element can be blocked by it. Framing is refused with `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 
@@ -69,7 +69,7 @@ To run the built site and the Pages Function the way Cloudflare does, without lo
 
 ```sh
 npm run build
-npx wrangler pages dev dist --binding RPC_URL=<endpoint>
+npx --no-install wrangler pages dev dist --binding RPC_URL=<endpoint>
 ```
 
 The public endpoint refuses this too, for the same reason as in production.
@@ -90,7 +90,7 @@ It scans the wallet and simulates every batch with signature checks off, then pr
 
 ## Interface
 
-The UI is in `src/ui`, with `src/App.tsx` as the shell and `src/ui/styles.css` as the only stylesheet. `PRODUCT.md` says who it is for and what it promises. `DESIGN.md` records the design system: the departures-board look, the tokens, the type scale and the components.
+The UI is in `src/ui`, with `src/App.tsx` as the shell and `src/ui/styles.css` as the only stylesheet. `PRODUCT.md` says who it is for and what it promises. `DESIGN.md` records the design system: the warm paper look, the tokens, the type scale and the components.
 
 Wallets connect through the Wallet Standard (`@wallet-standard/react` and `@solana/react`), so any installed wallet that supports Solana mainnet and `solana:signTransaction` shows up. There is no wallet kit and no modal. Every network call goes through `src/ui/reclaim.ts`, which wraps `src/core` and the `/api/rpc` proxy.
 
@@ -125,9 +125,9 @@ In development (`npm run dev`), add `?mock=<scenario>` to the URL. The page then
 
 Everything in `public/` is hand-written SVG, with PNGs made from it:
 
-- `favicon.svg`: the mark alone. `apple-touch-icon.png` is the same at 180px.
-- `logo.svg`: mark and wordmark. The wordmark is Overpass at weight 780, converted to outlines.
-- `og.svg` and `og.png`: the 1200x630 link preview. Its text is outlined too, so it renders the same everywhere.
-- `fonts/overpass-latin-wght.woff2`: Overpass, under the SIL Open Font License (`fonts/OFL.txt`). It is served from the site because the Content Security Policy blocks other origins.
+- `favicon.svg`: the mark alone, ink on paper, flipped in dark mode. `apple-touch-icon.png` is the same mark at 180px on a full square, since iOS rounds the corners itself.
+- `logo.svg`: mark and wordmark. The wordmark is Hanken Grotesk at weight 700, converted to outlines.
+- `og.svg` and `og.png`: the 1200x630 link preview. Its text is Overpass, outlined, so it renders the same everywhere. It still shows the earlier yellow mark.
+- `fonts/hanken-grotesk-latin-wght.woff2`: Hanken Grotesk (Latin subset, variable weight, from `@fontsource-variable/hanken-grotesk`), under the SIL Open Font License (`fonts/OFL.txt`). It is served from the site because the Content Security Policy blocks other origins.
 
-To remake a PNG after editing its SVG, run `magick public/og.svg -depth 8 -strip public/og.png` (or `rsvg-convert`). Changing the words in `og.svg` or `logo.svg` means outlining the new text from Overpass again, for example with fontTools.
+To remake a PNG after editing its SVG, run `magick public/og.svg -depth 8 -strip public/og.png` (or `rsvg-convert`). Changing the words in `og.svg` or `logo.svg` means outlining the new text again, for example with fontTools: Hanken Grotesk for `logo.svg`, Overpass for `og.svg` until the preview is redrawn.

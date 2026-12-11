@@ -1,112 +1,109 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-09T00:00:00Z",
+  "generatedAt": "2026-12-11T00:00:00Z",
   "title": "Design System: Leftover",
   "extensions": {
     "colorMeta": {
-      "signal-400": {
+      "paper-50": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(0.962 0.009 85)",
+        "tonalRamp": [
+          "oklch(0.231 0 0)",
+          "oklch(0.33 0.003 85)",
+          "oklch(0.486 0.004 85)",
+          "oklch(0.62 0.01 85)",
+          "oklch(0.78 0.015 85)",
+          "oklch(0.885 0.013 85)",
+          "oklch(0.935 0.011 85)",
+          "oklch(0.962 0.009 85)"
+        ]
+      },
+      "ink-900": {
         "role": "primary",
-        "displayName": "Signal Yellow",
-        "canonical": "oklch(0.865 0.165 92)",
+        "displayName": "Ink",
+        "canonical": "oklch(0.231 0 0)"
+      },
+      "soot-950": {
+        "role": "neutral",
+        "displayName": "Soot",
+        "canonical": "oklch(0.185 0.005 75)",
         "tonalRamp": [
-          "oklch(0.3 0.06 88)",
-          "oklch(0.42 0.09 88)",
-          "oklch(0.55 0.12 87)",
-          "oklch(0.72 0.15 85)",
-          "oklch(0.82 0.165 88)",
-          "oklch(0.865 0.165 92)",
-          "oklch(0.92 0.11 95)",
-          "oklch(0.96 0.05 95)"
+          "oklch(0.185 0.005 75)",
+          "oklch(0.225 0.006 75)",
+          "oklch(0.31 0.008 75)",
+          "oklch(0.42 0.009 75)",
+          "oklch(0.55 0.01 78)",
+          "oklch(0.65 0.01 80)",
+          "oklch(0.76 0.01 80)",
+          "oklch(0.935 0.011 85)"
         ]
       },
-      "concrete-50": {
-        "role": "neutral",
-        "displayName": "Concrete",
-        "canonical": "oklch(0.972 0.004 250)",
+      "green-700": {
+        "role": "accent",
+        "displayName": "Calm green",
+        "canonical": "oklch(0.5 0.12 150)",
         "tonalRamp": [
-          "oklch(0.22 0.01 255)",
-          "oklch(0.48 0.012 255)",
-          "oklch(0.8 0.008 250)",
-          "oklch(0.885 0.006 250)",
-          "oklch(0.945 0.005 250)",
-          "oklch(0.972 0.004 250)",
-          "oklch(0.995 0.002 250)"
+          "oklch(0.265 0.035 150)",
+          "oklch(0.38 0.08 150)",
+          "oklch(0.5 0.12 150)",
+          "oklch(0.6 0.13 150)",
+          "oklch(0.7 0.13 150)",
+          "oklch(0.79 0.13 150)",
+          "oklch(0.9 0.06 147)",
+          "oklch(0.955 0.025 145)"
         ]
-      },
-      "board-850": {
-        "role": "neutral",
-        "displayName": "Board Charcoal",
-        "canonical": "oklch(0.235 0.01 255)",
-        "tonalRamp": [
-          "oklch(0.175 0.008 255)",
-          "oklch(0.215 0.009 255)",
-          "oklch(0.235 0.01 255)",
-          "oklch(0.29 0.01 255)",
-          "oklch(0.34 0.01 255)",
-          "oklch(0.74 0.01 255)"
-        ]
-      },
-      "flap-white": {
-        "role": "neutral",
-        "displayName": "Flap White",
-        "canonical": "oklch(0.965 0.012 95)"
-      },
-      "green-300": {
-        "role": "status",
-        "displayName": "Confirmed Green",
-        "canonical": "oklch(0.76 0.15 150)"
       },
       "red-600": {
         "role": "status",
-        "displayName": "Failed Red",
+        "displayName": "Error red",
         "canonical": "oklch(0.53 0.19 27)",
         "tonalRamp": [
+          "oklch(0.27 0.05 27)",
+          "oklch(0.4 0.13 27)",
           "oklch(0.53 0.19 27)",
-          "oklch(0.72 0.16 27)",
-          "oklch(0.955 0.025 27)"
+          "oklch(0.63 0.18 27)",
+          "oklch(0.74 0.15 27)",
+          "oklch(0.83 0.09 30)",
+          "oklch(0.9 0.05 33)",
+          "oklch(0.95 0.022 35)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Landing headline only."
+        "purpose": "The h1 of the landing and of each session phase."
       },
-      "title": {
-        "displayName": "Phase title",
-        "purpose": "The h1 of each session phase."
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The one amount on a step, tabular, with SOL in muted ink."
       },
       "label": {
-        "displayName": "Board label",
-        "purpose": "Uppercase captions on the board and table headers."
+        "displayName": "Section label",
+        "purpose": "Uppercase section headings, the figure caption and table headers."
       },
-      "flap": {
-        "displayName": "Flap digits",
-        "purpose": "Amounts on the board; tabular numbers in split-flap cells."
+      "address": {
+        "displayName": "Mono",
+        "purpose": "Addresses, signatures and instruction names only."
       }
     },
-    "shadows": [
-      {
-        "name": "raised",
-        "value": "0 1px 2px oklch(0.2 0.01 255 / 0.06), 0 4px 12px -4px oklch(0.2 0.01 255 / 0.08)",
-        "purpose": "Raised panels in light mode only; dark mode uses a 1px edge."
-      }
-    ],
+    "shadows": [],
     "motion": [
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.23, 1, 0.32, 1)",
-        "purpose": "Button press, flap cell landing, disclosure chevron."
+        "purpose": "Button press, hover fills, disclosure chevron."
       },
       {
         "name": "press",
         "value": "scale 0.96, 160ms",
-        "purpose": "Every button on :active."
+        "purpose": "Every button and wallet row on :active."
       },
       {
-        "name": "flap-settle",
-        "value": "50ms per step, left to right; 90ms per cell",
-        "purpose": "Session totals only, once on mount. Off under reduced motion."
+        "name": "breathe",
+        "value": "opacity to 0.4, 1.4s alternate",
+        "purpose": "The scanning placeholder only. Still under reduced motion."
       }
     ],
     "breakpoints": [
@@ -115,19 +112,19 @@
         "value": "30rem"
       },
       {
-        "name": "hero-type",
+        "name": "wide-type",
         "value": "40rem"
       },
       {
-        "name": "hero-split",
-        "value": "60rem"
+        "name": "shell-padding",
+        "value": "48rem"
       },
       {
-        "name": "board-no-fee",
+        "name": "table-no-fee",
         "value": "34rem (container)"
       },
       {
-        "name": "board-no-accounts",
+        "name": "table-no-accounts",
         "value": "26rem (container)"
       }
     ]
@@ -137,60 +134,61 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one filled action per view.",
+      "description": "The one filled action per view: ink on paper.",
       "html": "<button class=\"ds-btn-primary\">Connect wallet</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; min-height: 3.25rem; padding: 0 1.5rem; border: 1px solid oklch(0.72 0.15 85); border-radius: 10px; background: oklch(0.865 0.165 92); color: oklch(0.22 0.01 255); font: 650 1.1875rem/1 Overpass, system-ui, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.23,1,0.32,1), scale 160ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: oklch(0.82 0.165 88); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(0.22 0.01 255); outline-offset: 2px; } .ds-btn-primary:active { scale: 0.96; }"
-    },
-    {
-      "name": "Claim Button",
-      "kind": "button",
-      "refersTo": "button-claim",
-      "description": "The primary at full column width and 3.75rem, carrying the net amount. Sits right under the total and the fee line.",
-      "html": "<button class=\"ds-btn-claim\">Claim 0.228150 SOL</button>",
-      "css": ".ds-btn-claim { display: inline-flex; align-items: center; justify-content: center; inline-size: 100%; min-height: 3.75rem; padding: 0 1.5rem; border: 1px solid oklch(0.72 0.15 85); border-radius: 10px; background: oklch(0.865 0.165 92); color: oklch(0.22 0.01 255); font: 650 1.4375rem/1 Overpass, system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.25rem; border: 1px solid oklch(0.231 0 0); border-radius: 4px; background: oklch(0.231 0 0); color: oklch(0.962 0.009 85); font: 600 1rem/1 'Hanken Grotesk', system-ui, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.23,1,0.32,1), scale 160ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: oklch(0.33 0.003 85); border-color: oklch(0.33 0.003 85); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(0.231 0 0); outline-offset: 2px; } .ds-btn-primary:active { scale: 0.96; }"
     },
     {
       "name": "Default Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "Peer and secondary actions: Scan again, Reload page.",
-      "html": "<button class=\"ds-btn\">Scan again</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; border: 1px solid oklch(0.8 0.008 250); border-radius: 10px; background: oklch(0.995 0.002 250); color: oklch(0.22 0.01 255); font: 650 1rem/1 Overpass, system-ui, sans-serif; cursor: pointer; transition: border-color 160ms cubic-bezier(0.23,1,0.32,1), scale 160ms cubic-bezier(0.23,1,0.32,1); } .ds-btn:hover { border-color: oklch(0.48 0.012 255); } .ds-btn:focus-visible { outline: 2px solid oklch(0.22 0.01 255); outline-offset: 2px; } .ds-btn:active { scale: 0.96; }"
+      "description": "Peer actions: outlined, transparent.",
+      "html": "<button class=\"ds-btn\">Reload page</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid oklch(0.78 0.015 85); border-radius: 4px; background: transparent; color: oklch(0.231 0 0); font: 600 1rem/1 'Hanken Grotesk', system-ui, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.23,1,0.32,1), scale 160ms cubic-bezier(0.23,1,0.32,1); } .ds-btn:hover { background: oklch(0.935 0.011 85); } .ds-btn:focus-visible { outline: 2px solid oklch(0.231 0 0); outline-offset: 2px; } .ds-btn:active { scale: 0.96; }"
     },
     {
-      "name": "Board Total",
+      "name": "Trust Callout",
       "kind": "custom",
-      "refersTo": "board",
-      "description": "Charcoal board with a caption and a split-flap amount.",
-      "html": "<div class=\"ds-board\"><p class=\"ds-board-label\">You receive</p><span class=\"ds-flap\"><span class=\"ds-cell\">0</span><span class=\"ds-sep\">.</span><span class=\"ds-cell\">2</span><span class=\"ds-cell\">2</span><span class=\"ds-cell\">5</span><span class=\"ds-cell\">5</span><span class=\"ds-cell\">9</span><span class=\"ds-cell\">3</span></span> <span class=\"ds-unit\">SOL</span></div>",
-      "css": ".ds-board { padding: 1.5rem; border-radius: 14px; background: oklch(0.235 0.01 255); color: oklch(0.965 0.012 95); font-family: Overpass, system-ui, sans-serif; } .ds-board-label { margin: 0 0 0.75rem; color: oklch(0.74 0.01 255); font-size: 0.8125rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; } .ds-flap { display: inline-flex; gap: 3px; font-size: 1.875rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; } .ds-cell { position: relative; display: inline-grid; place-items: center; min-inline-size: 0.78em; padding: 0.16em 0.06em 0.06em; border-radius: 4px; background: oklch(0.29 0.01 255); box-shadow: inset 0 -1px 0 oklch(0 0 0 / 0.25); } .ds-cell::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 1px; background: oklch(0 0 0 / 0.45); } .ds-sep { display: inline-grid; place-items: end center; min-inline-size: 0.3em; color: oklch(0.74 0.01 255); } .ds-unit { color: oklch(0.74 0.01 255); font-weight: 650; }"
+      "refersTo": "callout",
+      "description": "The four promises in a pale green box with one check icon.",
+      "html": "<div class=\"ds-callout\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.25\"/><path d=\"M5.25 8.25l1.875 1.875L10.75 6.25\"/></svg><ul><li>Keys stay in your wallet</li><li>Token balances stay the same</li><li>Never asks for a seed phrase</li><li>Open source</li></ul></div>",
+      "css": ".ds-callout { display: flex; gap: 0.75rem; padding: 1rem 1.5rem 1rem 1rem; border-radius: 4px; background: oklch(0.955 0.025 145); color: oklch(0.231 0 0); font: 500 0.875rem/1.6 'Hanken Grotesk', system-ui, sans-serif; } .ds-callout svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.1rem; color: oklch(0.5 0.12 150); } .ds-callout ul { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 0.25rem 1.5rem; margin: 0; padding: 0; list-style: none; }"
     },
     {
-      "name": "Status Label",
-      "kind": "chip",
-      "description": "Board status: icon plus words, colored by tone.",
-      "html": "<span class=\"ds-status ds-ok\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 8.5l3 3 6-7\"/></svg>Confirmed</span>",
-      "css": ".ds-status { display: inline-flex; align-items: center; gap: 0.5rem; font: 650 0.875rem/1.3 Overpass, system-ui, sans-serif; } .ds-ok { color: oklch(0.76 0.15 150); }"
+      "name": "Figure",
+      "kind": "custom",
+      "refersTo": "figure",
+      "description": "The one amount on a step, between hairlines.",
+      "html": "<p class=\"ds-figure\"><span class=\"ds-figure-label\">You receive</span><span class=\"ds-figure-value\">0.227005 <span>SOL</span></span></p>",
+      "css": ".ds-figure { display: grid; gap: 0.25rem; margin: 0; padding: 1rem 0; border-block: 1px solid oklch(0.885 0.013 85); font-family: 'Hanken Grotesk', system-ui, sans-serif; color: oklch(0.231 0 0); } .ds-figure-label { color: oklch(0.486 0.004 85); font-size: 0.8125rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; } .ds-figure-value { font-size: 2.5rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; } .ds-figure-value span { color: oklch(0.486 0.004 85); font-size: 0.6em; font-weight: 600; letter-spacing: 0; }"
+    },
+    {
+      "name": "Status Row",
+      "kind": "custom",
+      "refersTo": "list",
+      "description": "A transaction row: hairline below, tabular amounts, icon plus word for status.",
+      "html": "<table class=\"ds-list\"><tbody><tr><th>1</th><td class=\"ds-num\">0.053021</td><td><span class=\"ds-ok\">&#x2713; Confirmed</span></td></tr></tbody></table>",
+      "css": ".ds-list { width: 100%; border-collapse: collapse; font: 400 0.875rem/1.6 'Hanken Grotesk', system-ui, sans-serif; color: oklch(0.231 0 0); font-variant-numeric: tabular-nums; } .ds-list th, .ds-list td { padding: 0.75rem; text-align: start; border-bottom: 1px solid oklch(0.885 0.013 85); } .ds-list th:first-child { padding-left: 0; } .ds-num { text-align: end; } .ds-ok { color: oklch(0.5 0.12 150); font-weight: 600; }"
     }
   ],
   "narrative": {
-    "northStar": "The departures board",
-    "overview": "The page is a station hall and the board is the one dark object in it. Numbers sit in split-flap cells, statuses are words, and every amount is visible before the wallet opens.",
+    "northStar": "A docs page on warm paper",
+    "overview": "One left-aligned column on warm paper, hairline tables and small uppercase section labels, nothing raised off the page. Amounts are tabular facts, statuses are words, and the one filled control is ink. Green is the only accent and means good.",
     "keyCharacteristics": [
-      "Charcoal board in both themes",
-      "One signal-yellow action per view",
-      "Tabular split-flap amounts",
-      "Overpass for everything, monospace for addresses"
+      "Warm paper in light, warm soot in dark",
+      "One ink action per view",
+      "Hairlines, no shadows",
+      "Hanken Grotesk with tabular figures, monospace for addresses"
     ],
     "rules": [
       {
-        "name": "The Board Stays Dark Rule",
-        "body": "The board is charcoal in both themes; only the hall flips.",
+        "name": "The Ink Action Rule",
+        "body": "The one filled control per view is ink on paper, inverted in dark.",
         "section": "colors"
       },
       {
-        "name": "The One Yellow Rule",
-        "body": "Yellow fills one action per view.",
+        "name": "The One Accent Rule",
+        "body": "Green is the only accent: confirmed, copied, the trust callout.",
         "section": "colors"
       },
       {
@@ -200,7 +198,7 @@
       },
       {
         "name": "The Tabular Rule",
-        "body": "Every amount uses tabular numbers.",
+        "body": "Every amount uses tabular figures.",
         "section": "typography"
       }
     ],
@@ -210,6 +208,7 @@
     ],
     "donts": [
       "No counters, testimonials or countdowns.",
+      "No shadows, gradients or second accent.",
       "No third-party fonts, scripts or images."
     ]
   }

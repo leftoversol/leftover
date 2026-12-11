@@ -14,11 +14,20 @@ import {
   type Instruction,
   type TransactionSigner,
 } from '@solana/kit';
-import { getSetComputeUnitLimitInstruction } from '@solana-program/compute-budget';
-import { getTransferSolInstruction } from '@solana-program/system';
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS, getSetComputeUnitLimitInstruction } from '@solana-program/compute-budget';
+import { SYSTEM_PROGRAM_ADDRESS, getTransferSolInstruction } from '@solana-program/system';
 import * as token from '@solana-program/token';
 import * as token2022 from '@solana-program/token-2022';
 import type { ReclaimBatch, ReclaimItem, ScanResult } from './types.ts';
+
+/** Every program a batch calls. The landing lists them under "What you sign"; batches.test.ts checks the list. */
+export const PROGRAMS = {
+  token: token.TOKEN_PROGRAM_ADDRESS,
+  token2022: token2022.TOKEN_2022_PROGRAM_ADDRESS,
+  associatedToken: token.ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  system: SYSTEM_PROGRAM_ADDRESS,
+  computeBudget: COMPUTE_BUDGET_PROGRAM_ADDRESS,
+} as const;
 
 export interface LatestBlockhash {
   blockhash: Blockhash;

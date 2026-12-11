@@ -16,7 +16,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
 import { describe, expect, it } from 'vitest';
-import { buildBatches, splitFee } from './batches.ts';
+import { buildBatches, PROGRAMS, splitFee } from './batches.ts';
 import { sessionFee } from './fee.ts';
 import type { ReclaimItem, ScanResult, TokenProgram } from './types.ts';
 
@@ -173,5 +173,17 @@ describe('rewrap', () => {
     expect(batches[0].items[0]).toBe(rewrapItem);
     expect(batches[0].items.length).toBeLessThan(24);
     expect(batches.flatMap((b) => b.items).length).toBe(41);
+  });
+
+  it('calls only the programs the landing lists, and every one of them', () => {
+    const items = [
+      rewrapItem,
+      { ...rewrapItem, account: addr(8), program: 'token-2022' as const },
+      ...scanOf(6, 2_039_280n, (i) => (i % 2 ? 'spl-token' : 'token-2022')).items,
+    ];
+    const called = buildBatches(scanWith(items), FEE_WALLET, LATEST).flatMap((b) =>
+      decode(b.transaction).instructions.map((ix) => ix.programAddress),
+    );
+    expect(new Set(called)).toEqual(new Set(Object.values(PROGRAMS)));
   });
 });

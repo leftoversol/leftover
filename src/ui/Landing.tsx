@@ -1,7 +1,8 @@
 import { useConnect } from '@wallet-standard/react';
 import type { UiWallet, UiWalletAccount } from '@wallet-standard/react';
 import { useRef, useState } from 'react';
-import { IconDone } from './icons.tsx';
+import { IconCheckCircle, IconExternal } from './icons.tsx';
+import { PROGRAMS, reclaimer } from './reclaim.ts';
 import { INSTALL, isMobile, MWA_NAME, openIn } from './wallets.ts';
 
 type Pick = (wallet: UiWallet, account: UiWalletAccount) => void;
@@ -18,52 +19,92 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
         </p>
         <Connect wallets={wallets} chain={chain} onConnected={onConnected} />
         <p className="fee-line">0.999% fee.</p>
-        <ul className="trust" aria-label="What Leftover promises">
-          <li>
-            <IconDone />
-            Keys stay in your wallet
-          </li>
-          <li>
-            <IconDone />
-            Token balances stay the same
-          </li>
-          <li>
-            <IconDone />
-            Never asks for a seed phrase
-          </li>
-          <li>
-            <IconDone />
-            Open source
-          </li>
-        </ul>
+        <div className="callout">
+          <IconCheckCircle />
+          <ul className="trust" aria-label="What Leftover promises">
+            <li>Keys stay in your wallet</li>
+            <li>Token balances stay the same</li>
+            <li>Never asks for a seed phrase</li>
+            <li>Open source</li>
+          </ul>
+        </div>
       </section>
 
-      <section className="board steps-board" aria-labelledby="steps-title">
-        <h2 className="board-head" id="steps-title">
+      <section className="section" aria-labelledby="steps-title">
+        <h2 className="section-label" id="steps-title">
           How it works
         </h2>
         <ol className="steps">
-          <li>
-            <span className="flap-cell" aria-hidden="true">
-              1
-            </span>
-            Connect your wallet
-          </li>
-          <li>
-            <span className="flap-cell" aria-hidden="true">
-              2
-            </span>
-            See every account and the fee
-          </li>
-          <li>
-            <span className="flap-cell" aria-hidden="true">
-              3
-            </span>
-            Approve in your wallet
-          </li>
+          <li>Connect your wallet</li>
+          <li>See every account and the fee</li>
+          <li>Approve in your wallet</li>
         </ol>
       </section>
+
+      <WhatYouSign />
     </div>
+  );
+}
+
+const SIGNED = [
+  { name: 'Token program', address: PROGRAMS.token, calls: ['CloseAccount', 'WithdrawExcessLamports', 'SyncNative'] },
+  { name: 'Token-2022 program', address: PROGRAMS.token2022, calls: ['CloseAccount', 'WithdrawExcessLamports', 'SyncNative'] },
+  { name: 'Associated Token Account program', address: PROGRAMS.associatedToken, calls: ['CreateIdempotent'] },
+  { name: 'System program', address: PROGRAMS.system, calls: ['Transfer'] },
+  { name: 'Compute Budget program', address: PROGRAMS.computeBudget, calls: ['SetComputeUnitLimit'] },
+];
+
+/** The programs every transaction calls, and where the fee goes. The list is checked against the built transactions in src/core/batches.test.ts. */
+function WhatYouSign() {
+  return (
+    <section className="section" aria-labelledby="sign-title">
+      <h2 className="section-label" id="sign-title">
+        What you sign
+      </h2>
+      <p>Leftover builds each transaction in your browser. It calls these programs and no others.</p>
+      <dl className="programs">
+        {SIGNED.map((program) => (
+          <div key={program.address}>
+            <dt>{program.name}</dt>
+            <dd>
+              <span className="calls">
+                {program.calls.map((call, i) => (
+                  <span key={call}>
+                    {i > 0 && ', '}
+                    <code>{call}</code>
+                  </span>
+                ))}
+              </span>
+              <Explorer address={program.address} />
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>Fee</dt>
+          <dd>
+            <span className="calls">
+              The last instruction in each transaction sends 0.999% of what that transaction returns
+              {reclaimer.feeWallet ? ' to this address:' : '.'}
+            </span>
+            {reclaimer.feeWallet && <Explorer address={reclaimer.feeWallet} />}
+          </dd>
+        </div>
+      </dl>
+      <p className="hint">
+        Rewrapping a wrapped SOL account adds <code>CreateIdempotent</code>, <code>SyncNative</code> and a{' '}
+        <code>Transfer</code> that puts its SOL back.
+      </p>
+    </section>
+  );
+}
+
+function Explorer({ address }: { address: string }) {
+  return (
+    <a className="explorer" href={`https://solscan.io/account/${address}`}>
+      <span className="address">{address}</span>
+      <IconExternal />
+      <span className="sr-only">, on Solscan</span>
+    </a>
   );
 }
 
