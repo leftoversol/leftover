@@ -10,6 +10,8 @@ export type { BatchOutcome, ReclaimBatch, ReclaimItem, ScanResult, SkippedAccoun
 export interface Reclaimer {
   /** Where the fee goes; null when the build has no fee wallet configured. */
   feeWallet: Address | null;
+  /** Leftover's payer, the fee payer of every transaction; null when the build has none configured. */
+  payer: Address | null;
   scan(owner: Address): Promise<ScanResult>;
   /** The wallet's SOL balance in lamports. */
   balance(owner: Address): Promise<bigint>;
@@ -32,6 +34,7 @@ function live(): Reclaimer {
   const payer = configuredPayer ? address(configuredPayer) : null;
   return {
     feeWallet,
+    payer,
     scan: (owner) => core.scan(rpc, owner),
     balance: async (owner) => (await rpc.getBalance(owner, { commitment: 'confirmed' }).send()).value,
     rentMinimum: () => rpc.getMinimumBalanceForRentExemption(0n, { commitment: 'confirmed' }).send(),

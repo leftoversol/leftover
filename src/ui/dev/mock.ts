@@ -96,6 +96,7 @@ let sent = 0;
 
 export const reclaimer: Reclaimer = {
   feeWallet: 'LeftoverFee11111111111111111111111111111111' as Address,
+  payer: 'LeftoverPayer111111111111111111111111111111' as Address,
   async scan(owner) {
     seed = 7;
     await wait(scenario === 'scanning' ? 1e9 : 1400);

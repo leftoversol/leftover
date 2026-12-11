@@ -116,10 +116,20 @@ function WhatYouSign() {
           <dt>Fee</dt>
           <dd>
             <span className="calls">
-              The last instruction in each transaction sends 0.999% of what that transaction returns
-              {reclaimer.feeWallet ? ' to this address:' : '.'}
+              Each transaction ends with a transfer of 0.999% of what it returns, plus its 0.00001 SOL network fee
+              {reclaimer.feeWallet ? ', to this address:' : '.'}
             </span>
             {reclaimer.feeWallet && <Explorer address={reclaimer.feeWallet} />}
+          </dd>
+        </div>
+        <div>
+          <dt>Network fee</dt>
+          <dd>
+            <span className="calls">
+              Leftover pays it upfront, so a wallet with no SOL can still claim. Its payer signs after you, and no
+              instruction uses it{reclaimer.payer ? ':' : '.'}
+            </span>
+            {reclaimer.payer && <Explorer address={reclaimer.payer} />}
           </dd>
         </div>
       </dl>
