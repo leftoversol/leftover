@@ -3,7 +3,7 @@
 //
 // Changes from the first draft:
 // - ReclaimBatch.transaction is now the unsigned wire bytes (Uint8Array), which is what the wallet's
-//   solana:signTransaction takes. Send the wallet's signedTransaction bytes with sendBatch().
+//   solana:signTransaction takes. Send the wallet's signedTransaction bytes with sponsorBatch().
 // - ReclaimBatch.lastValidBlockHeight was added; confirmBatch() needs it to tell "expired" from "pending".
 //   All batches from one buildBatches() call share one blockhash (about a minute of life), so send them all
 //   before confirming any.
@@ -17,8 +17,11 @@
 //   delegation). 'wrapped-sol' now means wrapped SOL that cannot be recreated at its address (not the
 //   owner's associated token account, or a Token-2022 one with extensions the new account would not have).
 // - The proxy at /api/rpc allows only: getTokenAccountsByOwner, getMinimumBalanceForRentExemption,
-//   getLatestBlockhash, getBlockHeight, getBalance, simulateTransaction, sendTransaction, getSignatureStatuses,
+//   getLatestBlockhash, getBlockHeight, getBalance, simulateTransaction, getSignatureStatuses,
 //   each only with the params the app sends (server/rpc.ts).
+// - Leftover pays the network fee: buildBatches() takes the payer's address and makes it the fee payer, and each
+//   batch's fee includes NETWORK_FEE. The app never sends a transaction itself: sponsorBatch() hands the
+//   wallet-signed bytes to /api/sponsor (server/sponsor.ts), which signs as fee payer and sends them.
 import type { Address } from '@solana/kit';
 
 export type TokenProgram = 'spl-token' | 'token-2022';
@@ -65,13 +68,14 @@ export interface ScanResult {
   gross: bigint;
   /** 0.999% of gross, rounded down, with no cap. */
   fee: bigint;
-  /** gross - fee: what lands in the wallet (network fees not included). */
+  /** gross - fee, before the network fee each batch's fee adds (ReclaimBatch.fee). */
   net: bigint;
 }
 
 export interface ReclaimBatch {
   items: ReclaimItem[];
-  /** This batch's share of the session fee; the batches' fees sum to ScanResult.fee. */
+  /** This batch's share of the session fee plus NETWORK_FEE, the network fee Leftover's payer spends on it.
+   *  The batches' fees sum to ScanResult.fee plus NETWORK_FEE per batch. */
   fee: bigint;
   /** Unsigned legacy transaction in wire format, ready for the wallet's signTransaction. */
   transaction: Uint8Array;

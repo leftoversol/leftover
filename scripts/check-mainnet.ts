@@ -1,8 +1,9 @@
 // Scans a wallet on mainnet and simulates every batch the app would ask it to sign. Never sends anything.
 //
-//   CHECK_WALLET=<owner address> FEE_WALLET=<funded system account> node scripts/check-mainnet.ts
+//   CHECK_WALLET=<owner address> FEE_WALLET=<funded system account> PAYER_WALLET=<funded system account> node scripts/check-mainnet.ts
 //
 // FEE_WALLET must already hold the rent-exempt minimum, or the fee transfer fails like it would on chain.
+// PAYER_WALLET is the fee payer, as in production; with signature checks off, any funded system account will do.
 // RPC_URL defaults to the public mainnet endpoint.
 //
 // When the wallet's wrapped SOL associated token account holds a balance but the scan finds nothing to free
@@ -15,8 +16,9 @@ import { sessionFee } from '../src/core/fee.ts';
 import { scan } from '../src/core/scan.ts';
 import type { ReclaimBatch, ReclaimItem } from '../src/core/types.ts';
 
-const { CHECK_WALLET, FEE_WALLET, RPC_URL = 'https://api.mainnet-beta.solana.com' } = process.env;
-if (!CHECK_WALLET || !FEE_WALLET) throw new Error('set CHECK_WALLET and FEE_WALLET');
+const { CHECK_WALLET, FEE_WALLET, PAYER_WALLET, RPC_URL = 'https://api.mainnet-beta.solana.com' } = process.env;
+if (!CHECK_WALLET || !FEE_WALLET || !PAYER_WALLET) throw new Error('set CHECK_WALLET, FEE_WALLET and PAYER_WALLET');
+const payer = address(PAYER_WALLET);
 const owner = address(CHECK_WALLET);
 const feeWallet = address(FEE_WALLET);
 const WSOL_MINT = address('So11111111111111111111111111111111111111112');
@@ -65,7 +67,7 @@ async function simulate(label: string, batch: ReclaimBatch) {
   if (sim.err) console.log((sim.logs ?? []).join('\n'));
 }
 
-const batches = buildBatches(result, feeWallet, latest);
+const batches = buildBatches(result, feeWallet, payer, latest);
 for (const [i, batch] of batches.entries()) await simulate(`batch ${i}`, batch);
 console.log(`batches ${batches.length}, fee sum ${batches.reduce((s, b) => s + b.fee, 0n)} (scan fee ${result.fee})`);
 
@@ -78,7 +80,7 @@ if (wsol && !result.items.some((item) => item.account === wsolAta)) {
     console.log(`wSOL account before: lamports ${wsol.lamports} amount ${token.amount} reserve ${token.isNative.value} minimum ${minimum}`);
     const item: ReclaimItem = { account: wsolAta, mint: WSOL_MINT, program: 'spl-token', kind: 'rewrap', lamports: freed, wrapped: token.amount };
     const fee = sessionFee(freed);
-    const [batch] = buildBatches({ owner, items: [item], skipped: [], gross: freed, fee, net: freed - fee }, feeWallet, latest);
+    const [batch] = buildBatches({ owner, items: [item], skipped: [], gross: freed, fee, net: freed - fee }, feeWallet, payer, latest);
     await simulate('forced rewrap', batch);
   }
 }

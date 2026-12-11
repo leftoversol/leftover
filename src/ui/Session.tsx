@@ -7,11 +7,12 @@ import { Amount } from './Amount.tsx';
 import { declinedInWallet, errorSummary, explainError, refusedByNode, signatureOf, transactionError } from './chain.ts';
 import { IconCopy } from './icons.tsx';
 import { count, short, sol } from './format.ts';
-import { reclaimer, type ReclaimBatch, type ReclaimItem, type ScanResult } from './reclaim.ts';
+import { NETWORK_FEE, reclaimer, rentShortfall, type ReclaimBatch, type ReclaimItem, type ScanResult } from './reclaim.ts';
 import { Transactions, type Row } from './Transactions.tsx';
 import { LamportsContext } from './units.ts';
 
-type Loaded = { scan: ScanResult; batches: ReclaimBatch[]; balance: bigint };
+/** balance and rentMinimum: the wallet must end every transaction with at least the rent minimum (rentShortfall). */
+type Loaded = { scan: ScanResult; batches: ReclaimBatch[]; balance: bigint; rentMinimum: bigint };
 type Phase =
   | { kind: 'scanning' }
   | { kind: 'scan-failed'; detail: string; summary: string }
@@ -20,8 +21,14 @@ type Phase =
   | ({ kind: 'checking' } & Loaded)
   | ({ kind: 'signing' | 'running' | 'finished'; rows: Row[] } & Loaded);
 
-/** The base network fee per transaction (one signature, no priority fee). */
-const NETWORK_FEE = 5_000n;
+/** What the transactions charge in all (0.999% plus the network fee of each) and what the owner keeps. */
+function totals(scan: ScanResult, batches: ReclaimBatch[]) {
+  const fee = batches.reduce((sum, batch) => sum + batch.fee, 0n);
+  return { fee, net: scan.gross - fee };
+}
+
+/** Lamports rounded up to the next 0.000001 SOL, so an amount to add is never understated. */
+const roundUp = (lamports: bigint) => ((lamports + 999n) / 1000n) * 1000n;
 
 /** What the screen says about an error, and the raw error for support: in the console and behind "Copy error details". */
 function failure(error: unknown) {
@@ -31,9 +38,9 @@ function failure(error: unknown) {
 
 async function load(owner: Address): Promise<Phase> {
   try {
-    const [scan, balance] = await Promise.all([reclaimer.scan(owner), reclaimer.balance(owner)]);
+    const [scan, balance, rentMinimum] = await Promise.all([reclaimer.scan(owner), reclaimer.balance(owner), reclaimer.rentMinimum()]);
     const batches = scan.items.length ? await reclaimer.prepare(scan) : [];
-    return { kind: 'review', scan, batches, balance };
+    return { kind: 'review', scan, batches, balance, rentMinimum };
   } catch (error) {
     return { kind: 'scan-failed', ...failure(error) };
   }
@@ -73,7 +80,7 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
     if (!stayInView || dropped) headingRef.current?.focus({ preventScroll: stayInView });
   }, [phase.kind, stayInView]);
 
-  async function sign(scan: ScanResult, balance: bigint) {
+  async function sign({ scan, balance, rentMinimum }: Loaded) {
     let batches: ReclaimBatch[];
     try {
       // Fresh transactions: the ones built for review may carry a blockhash that has since expired.
@@ -84,8 +91,8 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
     }
     // A batch that fails simulation would also fail in the wallet's own check, which some wallets show as a
     // malicious-site warning. Find it here and explain it instead of opening the wallet.
-    setPhase({ kind: 'checking', scan, batches, balance });
-    const blocked = (notice: string, summary: string) => setPhase({ kind: 'review', scan, batches, balance, failedCheck: { notice, summary } });
+    setPhase({ kind: 'checking', scan, batches, balance, rentMinimum });
+    const blocked = (notice: string, summary: string) => setPhase({ kind: 'review', scan, batches, balance, rentMinimum, failedCheck: { notice, summary } });
     try {
       const results = await Promise.all(batches.map((batch) => reclaimer.simulate(batch)));
       const first = results.findIndex((result) => result !== null);
@@ -103,13 +110,14 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
     }
 
     const rows: Row[] = batches.map(() => ({ state: 'waiting' }));
-    const show = (kind: 'signing' | 'running') => setPhase({ kind, scan, batches, balance, rows: [...rows] });
+    const show = (kind: 'signing' | 'running') => setPhase({ kind, scan, batches, balance, rentMinimum, rows: [...rows] });
     const declined = () =>
       setPhase({
         kind: 'review',
         scan,
         batches,
         balance,
+        rentMinimum,
         notice: `${walletName} didn't sign. Nothing was sent and nothing was charged.`,
       });
 
@@ -167,7 +175,7 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
         show('running');
       }),
     );
-    setPhase({ kind: 'finished', scan, batches, balance, rows: [...rows] });
+    setPhase({ kind: 'finished', scan, batches, balance, rentMinimum, rows: [...rows] });
   }
 
   return (
@@ -184,7 +192,7 @@ export function Session({ account, chain, walletName }: { account: UiWalletAccou
             inLamports={inLamports}
             setInLamports={setInLamports}
             walletName={walletName}
-            onSign={() => void sign(phase.scan, phase.balance)}
+            onSign={() => void sign(phase)}
             onRescan={rescan}
           />
         )}
@@ -203,7 +211,7 @@ function announcement(phase: Phase, walletName: string): string {
     case 'checking':
       return 'Testing the transactions before signing.';
     case 'review':
-      return phase.notice ?? phase.failedCheck?.notice ?? (phase.scan.items.length ? `${sol(phase.scan.net)} SOL to get back.` : 'Nothing to reclaim.');
+      return phase.notice ?? phase.failedCheck?.notice ?? (phase.scan.items.length ? `${sol(totals(phase.scan, phase.batches).net)} SOL to get back.` : 'Nothing to reclaim.');
     case 'signing':
       return `Waiting for ${walletName} to sign.`;
     case 'running':
@@ -338,19 +346,21 @@ function Header({
           {phase.kind === 'running'
             ? `${done} of ${count(batches.length, 'transaction', 'transactions')} confirmed.`
             : all
-              ? `${count(batches.length, 'transaction', 'transactions')} confirmed, ${count(scan.items.length, 'account', 'accounts')} reclaimed. Leftover's fee was ${sol(scan.fee)} SOL.`
+              ? `${count(batches.length, 'transaction', 'transactions')} confirmed, ${count(scan.items.length, 'account', 'accounts')} reclaimed. Leftover's fee was ${sol(totals(scan, batches).fee)} SOL, network fee included.`
               : partialLede(phase.rows)}
         </p>
       </header>
     );
   }
 
+  const { fee, net } = totals(scan, batches);
   return (
     <header className="phase">
       {heading('What you can get back')}
-      <Figure label="You receive" value={scan.net} />
+      <Figure label="You receive" value={net} />
       <p className="lede">
-        From {count(scan.items.length, 'token account', 'token accounts')}, after Leftover's fee of <Amount value={scan.fee} />.
+        From {count(scan.items.length, 'token account', 'token accounts')}, after Leftover's fee of <Amount value={fee} />, network fee
+        included.
       </p>
     </header>
   );
@@ -385,8 +395,8 @@ function Details({
 }) {
   const { scan, batches } = phase;
   const rows: Row[] = 'rows' in phase ? phase.rows : batches.map(() => ({ state: 'ready' }));
-  const needed = NETWORK_FEE * BigInt(batches.length);
-  const shortOfFees = phase.balance < needed;
+  const { fee, net } = totals(scan, batches);
+  const shortfall = rentShortfall(phase.balance, batches, phase.rentMinimum);
   const ofKind = (kind: ReclaimItem['kind']) => scan.items.filter((i) => i.kind === kind);
   const closes = ofKind('close');
   const excess = ofKind('excess');
@@ -397,12 +407,12 @@ function Details({
   const breakdown = scan.items.length > 0 && !('rows' in phase && phase.kind !== 'signing');
   const action = (
     <>
-      {phase.kind === 'review' && scan.items.length > 0 && shortOfFees && (
+      {phase.kind === 'review' && !phase.failedCheck && scan.items.length > 0 && shortfall > 0n && (
         <div className="claim">
           <p className="notice error" role="alert">
-            This wallet has {sol(phase.balance, 6)} SOL, and the network fees for{' '}
-            {count(batches.length, 'transaction', 'transactions')} come to about {sol(needed, 6)} SOL. Add at least
-            that much, then scan again.
+            This wallet would end with less than {sol(phase.rentMinimum)} SOL, the small amount Solana keeps in every
+            account, so the claim can't go through yet. Add at least {sol(roundUp(shortfall))} SOL to the wallet, then scan
+            again.
           </p>
           <button type="button" className="button" onClick={onRescan}>
             Scan again
@@ -428,7 +438,7 @@ function Details({
         </div>
       )}
 
-      {phase.kind === 'review' && !phase.failedCheck && scan.items.length > 0 && !shortOfFees && (
+      {phase.kind === 'review' && !phase.failedCheck && scan.items.length > 0 && shortfall === 0n && (
         <div className="claim">
           {phase.notice && (
             <p className="notice error" role="alert">
@@ -436,11 +446,12 @@ function Details({
             </p>
           )}
           <button type="button" className="button primary claim-button" onClick={onSign}>
-            Claim {sol(scan.net)} SOL
+            Claim {sol(net)} SOL
           </button>
           <p className="hint">
             {walletName} asks you to approve {count(batches.length, 'transaction', 'transactions')}
-            {rewraps.length > 0 ? ' and shows SOL going back into your wrapped SOL account.' : '.'}
+            {rewraps.length > 0 ? ' and shows SOL going back into your wrapped SOL account' : ''}. Leftover then signs
+            each one to pay its network fee.
           </p>
         </div>
       )}
@@ -524,24 +535,25 @@ function Details({
             <div>
               <dt>
                 Leftover fee
-                <span className="note">0.999% of what comes back</span>
+                <span className="note">
+                  0.999% of what comes back, plus the {sol(NETWORK_FEE)} SOL network fee of each transaction
+                </span>
               </dt>
               <dd>
                 <span className="minus" aria-hidden="true">
                   −
                 </span>
                 <span className="sr-only">minus </span>
-                <Amount value={scan.fee} />
+                <Amount value={fee} />
               </dd>
             </div>
             <div className="ledger-total">
               <dt>You receive</dt>
               <dd>
-                <Amount value={scan.net} />
+                <Amount value={net} />
               </dd>
             </div>
           </dl>
-          <p className="hint">Plus the usual network fee per transaction.</p>
         </section>
       )}
 
@@ -560,17 +572,19 @@ function Details({
                 <li>Unwraps each wrapped SOL account and wraps the same amount again at the same address.</li>
               )}
               <li>
-                Sends its share of the fee
+                Sends its share of the fee, network fee included
                 {reclaimer.feeWallet ? (
                   <>
-                    {' '}
-                    to <span className="address" title={reclaimer.feeWallet}>{short(reclaimer.feeWallet)}</span>
+                    , to <span className="address" title={reclaimer.feeWallet}>{short(reclaimer.feeWallet)}</span>
                   </>
                 ) : null}
                 .
               </li>
             </ul>
-            <p>Nothing else runs. Every token balance ends where it started, and nothing is approved or delegated.</p>
+            <p>
+              Nothing else runs. Every token balance ends where it started, and nothing is approved or delegated. Leftover
+              signs after you only to pay the network fee; no instruction uses its account.
+            </p>
           </details>
         </section>
       )}

@@ -27,7 +27,7 @@ const STATUS: Record<Row['state'], { label: string; tone: string; Icon: () => JS
 
 const WHY: Partial<Record<Row['state'], string>> = {
   rejected: 'The network turned it down before it ran, so it cost nothing.',
-  failed: 'It reached the chain and failed. The fee transfer failed with it; the network fee was still paid.',
+  failed: 'It reached the chain and failed. The fee transfer failed with it, so it cost you nothing.',
   expired: 'It did not land before its blockhash expired, so nothing happened and nothing was charged.',
   unknown: 'Leftover lost track of it. Look up the signature in a block explorer before trying again.',
 };
@@ -89,7 +89,7 @@ export function Transactions({ batches, rows }: { batches: ReclaimBatch[]; rows:
           })}
         </tbody>
       </table>
-      <p className="table-note">Amounts in {inLamports ? 'lamports' : 'SOL'}. Returns are before the fee.</p>
+      <p className="table-note">Amounts in {inLamports ? 'lamports' : 'SOL'}. Returns are before the fee, which includes the network fee.</p>
     </div>
   );
 }

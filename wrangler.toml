@@ -1,4 +1,9 @@
-# Cloudflare Pages project. Deploy with: npx wrangler pages deploy (see README).
+# Cloudflare Pages project. Deploy with: npx --no-install wrangler pages deploy (see README).
 name = "leftoversol"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
+
+# Running total for GET /api/stats (functions/api/stats.ts).
+[[kv_namespaces]]
+binding = "leftover_stats"
+id = "1c812d1a4e8d4bafa77c8a96ecb7da7f"

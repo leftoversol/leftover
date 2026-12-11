@@ -130,7 +130,7 @@ The source tokens live in `src/ui/styles.css`, with primitives first and semanti
 
 ### Status
 
-- **Red** (`red-600` in light, `red-300` in dark): failed, expired, declined, low balance. `red-50` and `red-950` are the error notice background (5.0:1 and 6.3:1 with their text).
+- **Red** (`red-600` in light, `red-300` in dark): failed, expired, declined, a wallet that would end below the rent minimum. `red-50` and `red-950` are the error notice background (5.0:1 and 6.3:1 with their text).
 - "Waiting for your approval", "Sending" and "Confirming" are plain ink with an icon; "Ready" is muted.
 
 ### Named Rules
@@ -161,7 +161,7 @@ Hanken Grotesk, a variable font under the OFL, self-hosted at `public/fonts/hank
 
 A single left-aligned column, like a docs page. The top bar, the page and the footer share one 46rem shell, so the mark lines up with the column's edge and stays put when a wallet connects. The top bar and the footer are separated from the page by a hairline.
 
-The landing reads top to bottom: the h1, a short lede that says what rent is and that Solana cut it, Connect wallet, the fee line, the trust callout, "How it works" (three numbered rows between hairlines) and "What you sign". Sections are 4rem apart. Once a wallet is connected, the session reads top to bottom: the h1, the figure between two hairlines, the fee in one line, the claim action 1.5rem below it, then the breakdown, the transaction table and the account lists, 3rem apart.
+The landing reads top to bottom: the h1, a short lede that says what rent is and that Solana cut it, the running total, Connect wallet, the fee line, the trust callout, "How it works" (three numbered rows between hairlines) and "What you sign". Sections are 4rem apart. Once a wallet is connected, the session reads top to bottom: the h1, the figure between two hairlines, the fee in one line, the claim action 1.5rem below it, then the breakdown, the transaction table and the account lists, 3rem apart.
 
 Spacing uses the nine-step scale (`--space-1` to `--space-9`). Below 30rem the side padding drops to 1rem, the claim button spans the column, and once a wallet is connected the wordmark gives way to the mark alone so the account chip and Disconnect fit.
 
@@ -182,7 +182,7 @@ One radius, 4px, for buttons, panels, the callout, notices, disclosures, the acc
 ### Buttons
 
 - **Primary**: ink fill, paper label, 3rem tall. One per view.
-- **Claim** (`.claim-button`): the primary at 3.25rem with an 1.125rem tabular label, at most 22rem wide and left-aligned; below 30rem it spans the column. It is Connect wallet on the landing and carries the net amount on the review ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run, and "Scan again" when the test run before signing finds a batch that would fail.
+- **Claim** (`.claim-button`): the primary at 3.25rem with an 1.125rem tabular label, at most 22rem wide and left-aligned on the landing (full width below 30rem). In the session it always spans the column. It is Connect wallet on the landing and carries the net amount on the review ("Claim 0.228150 SOL"). "Try the rest again" uses it after a partial run, and "Scan again" when the test run before signing finds a batch that would fail.
 - **Default**: transparent with a `paper-300` edge, 2.75rem tall.
 - **Quiet**: no edge until hover (Cancel, Disconnect, Copy error details). From 30rem up, a quiet button under the claim action pulls its label onto the column edge.
 - **Small**: 2.5rem tall, used in the top bar.
@@ -196,6 +196,10 @@ The four trust promises under the landing CTA: keys stay in your wallet, token b
 
 The one amount that matters on a step: "You receive" on the review, "Back in your wallet so far" while sending, "Back in your wallet" when done. An uppercase caption over the amount, between two hairlines. While scanning, a sunken placeholder bar stands where the amount will be; it breathes in opacity, and holds still under reduced motion. Nothing else animates on the figure.
 
+### Running total
+
+The landing's figure (`.figure.total` in `Landing.tsx`), between the lede and Connect wallet: "Returned through Leftover so far", the amount in dollars, rounded down to the whole dollar, with the SOL total beside it at the unit's 0.6em in muted ink, two decimals. Hovering the amount shows the exact SOL and that the dollars use the current SOL price. It comes from `/api/stats`. While that loads, the figure holds its space invisibly, so Connect wallet never moves when it arrives; if the call fails or nothing has been returned yet, the figure is left out. It doesn't count up.
+
 ### Tables
 
 The transaction table and the account lists share one style (`.list`): 14px, hairlines under every row, uppercase muted headers, no outer box, first and last cells flush with the column. The transaction table has columns #, Accounts, Returns, Fee and Status; each status shows an icon, a label, the short signature as a copy button and, for failures, one sentence on what happened to the fee and one on why, in plain words.
@@ -206,11 +210,11 @@ A definition list on the landing: one row per program the transactions call (Tok
 
 ### Errors
 
-An error on screen is one plain sentence from `explainError` in `src/ui/chain.ts`: never a code, base64 or JSON. The raw error goes to the console and behind a quiet "Copy error details" button (copy icon, a visible "Copied" that is also a status announcement), placed under the action that recovers: Try again, Scan again or Try the rest again. Notices sit on a tinted background: `--color-error-bg` for errors, `--color-bg-sunken` for neutral ones.
+An error on screen is one plain sentence from `explainError` in `src/ui/chain.ts`: never a code, base64 or JSON. The raw error goes to the console and behind a quiet "Copy error details" button (copy icon, a visible "Copied" that is also a status announcement), placed under the action that recovers: Try again, Scan again or Try the rest again. When the wallet would end a transaction below the rent minimum for an empty account, the claim button gives way to an error notice that names the minimum and the SOL to add (rounded up), with Scan again under it. Notices sit on a tinted background: `--color-error-bg` for errors, `--color-bg-sunken` for neutral ones.
 
 ### Ledger
 
-The breakdown before signing: empty accounts, accounts with tokens, wrapped SOL accounts (when there are any), the Leftover fee (as a minus) and You receive, as rows between hairlines. It is hidden once signing starts, so the figure is the only running number.
+The breakdown before signing: empty accounts, accounts with tokens, wrapped SOL accounts (when there are any), the Leftover fee (as a minus, its note saying it is 0.999% plus the network fee of each transaction, which Leftover pays) and You receive, as rows between hairlines. The fee line above the claim button ends "network fee included", which may wrap it to two lines; that is the one place the reader must learn it before signing. It is hidden once signing starts, so the figure is the only running number.
 
 ### Wallet panel
 
@@ -236,7 +240,7 @@ Replaces Connect wallet once pressed, at most 28rem wide, outlined with a hairli
 
 ### Don't:
 
-- Don't add counters, totals across users, testimonials or countdowns. None of them exist, and urgency has no place here.
+- Don't add counters, testimonials or countdowns, and no total across users besides the running total, which is read from the chain. Urgency has no place here.
 - Don't put a percentage or a per-account surplus for the rent cut in copy. Each SIMD-0437 step makes them stale; amounts come from the scan. The one date allowed is the lede's 9 December 2026, the step that roughly halved rent.
 - Don't add shadows, gradients or a second accent hue.
 - Don't hard-code a wallet address. The fee wallet comes from `VITE_FEE_WALLET`; program addresses come from the program libraries.

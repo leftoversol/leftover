@@ -58,13 +58,13 @@ describe('rpc proxy', () => {
       rpc.getTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ADDRESS }, { encoding: 'base64', commitment: 'confirmed' }),
       rpc.getTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ADDRESS }, { encoding: 'base64', commitment: 'confirmed' }),
       rpc.getMinimumBalanceForRentExemption(165n),
+      rpc.getMinimumBalanceForRentExemption(0n),
       rpc.getLatestBlockhash({ commitment: 'confirmed' }),
       rpc.getBlockHeight({ commitment: 'confirmed' }),
       rpc.getBalance(owner, { commitment: 'confirmed' }),
       rpc.getSignatureStatuses([sig]),
     ];
     for (const c of calls) await c.send().catch(() => {});
-    await rpc.sendTransaction('AQID' as never, { encoding: 'base64', preflightCommitment: 'confirmed' }).send().catch(() => {});
 
     const upstream = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 0, result: 1 }));
     vi.stubGlobal('fetch', upstream);
@@ -82,9 +82,8 @@ describe('rpc proxy', () => {
       ['getBlockHeight', [{ commitment: 'confirmed' }, 'extra']],
       ['getSignatureStatuses', [[sig], { searchTransactionHistory: true }]],
       ['getSignatureStatuses', [Array(257).fill('x')]],
-      ['sendTransaction', ['AQID', { encoding: 'base64', skipPreflight: true }]],
-      ['sendTransaction', ['AQID', { encoding: 'base64', maxRetries: 100 }]],
-      ['sendTransaction', ['AQID']],
+      // The browser never sends: /api/sponsor does, after its own checks.
+      ['sendTransaction', ['AQID', { encoding: 'base64', preflightCommitment: 'confirmed' }]],
     ] as const) {
       const res = await POST(req(call(method, [...params])));
       expect(res.status, `${method} ${JSON.stringify(params)}`).toBe(403);

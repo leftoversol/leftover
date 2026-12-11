@@ -49,13 +49,17 @@ for the cut, because each step makes it stale; amounts come from the scan.
   surplus rent comes back, and the fee applies only to that rent). Tokens are never burned or sent
   away, and every balance ends where it started. The wallet's preview of a rewrap shows a SOL
   transfer into the owner's own wrapped SOL account, and the review says so before signing.
-- Fee: 0.999% of what is reclaimed, rounded down, with no cap, sent as a visible transfer
-  inside the same transaction. A failed transaction charges no Leftover fee. Gross, fee and net are shown
-  before signing.
+- Fee: 0.999% of what is reclaimed, rounded down, with no cap, plus the network fee of each
+  transaction (0.00001 SOL), which Leftover pays as fee payer, so a wallet with no SOL can still claim.
+  It is sent as a visible transfer inside the same transaction. A failed transaction charges the owner
+  nothing. Gross, fee and net are shown before signing, and the review says the fee includes the
+  network fee.
+- The owner's wallet must end each transaction with at least the rent-exempt minimum for an empty
+  account. When it wouldn't, the review says how much SOL to add instead of offering the claim.
 - Skipped accounts (frozen, Token-2022 withheld fees or confidential balance, wrapped SOL that can't
   be recreated in place or has a delegate, close authority not the owner, nothing to reclaim, unreadable)
   are listed with the reason, collapsed unless nothing else can be reclaimed.
-- Non-custodial: no keys, no accounts, no server-side state.
+- Non-custodial: no keys and no accounts. The only server-side state is the running total, built from the fee wallet's public history.
 - CSP is self-only: no third-party fonts, CDNs, analytics or scripts. Fonts are self-hosted.
 - All copy is in English.
 
@@ -64,12 +68,12 @@ for the cut, because each step makes it stale; amounts come from the scan.
 - Name: Leftover. Standalone brand, no relation to any other project. No other product or host is
   named in copy. Wallets are named only where they help someone with no wallet connect: "Open in
   Phantom", "Open in Solflare" and the Phantom, Solflare and Backpack download links.
-- No dark patterns, no fake urgency, no counters, no testimonials.
+- No dark patterns, no fake urgency, no testimonials. The one number across users is the running total on the landing, counted from the chain.
 
 ## Evidence on Hand
 
 - The open source code (repository link in the footer once public).
-- No users, totals, testimonials, audits or press exist. Do not invent any.
+- The running total: SOL returned through Leftover so far, counted from the fee wallet's transactions on chain, shown in dollars at the current SOL price. No testimonials, audits or press exist. Do not invent any.
 
 ## Product Principles
 

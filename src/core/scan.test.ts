@@ -82,8 +82,8 @@ describe('classify', () => {
 
   it('skips an account with tokens already at the minimum', () => {
     expect(outcome(classify(spl({ amount: 1n }, MIN), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
-    expect(outcome(classify(spl({ amount: 1n }, MIN + 4_999n), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
-    expect(outcome(classify(spl({ amount: 1n }, MIN + 5_000n), OWNER, MIN, ACCOUNT))).toBe('excess 5000');
+    expect(outcome(classify(spl({ amount: 1n }, MIN + 9_999n), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
+    expect(outcome(classify(spl({ amount: 1n }, MIN + 10_000n), OWNER, MIN, ACCOUNT))).toBe('excess 10000');
   });
 
   it('skips frozen accounts, empty or not', () => {
@@ -128,8 +128,8 @@ describe('classify', () => {
 
     it('skips it when the freed deposit is dust or nothing', () => {
       expect(outcome(classify(wsol({}, MIN), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
-      expect(outcome(classify(wsol({}, MIN + 4_999n), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
-      expect(outcome(classify(wsol({}, MIN + 5_000n), OWNER, MIN, ACCOUNT))).toBe('rewrap 5000');
+      expect(outcome(classify(wsol({}, MIN + 9_999n), OWNER, MIN, ACCOUNT))).toBe('nothing-to-reclaim');
+      expect(outcome(classify(wsol({}, MIN + 10_000n), OWNER, MIN, ACCOUNT))).toBe('rewrap 10000');
     });
 
     it('rewraps a Token-2022 one only when its only extension is ImmutableOwner', () => {

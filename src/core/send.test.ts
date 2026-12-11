@@ -1,11 +1,12 @@
 import {
   isSolanaError,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
   SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
   type Signature,
 } from '@solana/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmBatch, simulateBatch } from './send.ts';
+import { confirmBatch, simulateBatch, sponsorBatch } from './send.ts';
 import type { ReclaimBatch } from './types.ts';
 
 describe('simulateBatch', () => {
@@ -104,5 +105,40 @@ describe('confirmBatch', () => {
       status: 'confirmed',
     });
     await expect(run([busy, busy, busy, busy, busy])).rejects.toBe(busy);
+  });
+});
+
+describe('sponsorBatch', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const SIG = '5'.repeat(88);
+
+  it('posts the bytes as base64 and returns the signature', async () => {
+    const fetch = vi.fn(async () => Response.json({ signature: SIG }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await sponsorBatch('/api/sponsor', new Uint8Array([1, 2, 3]))).toBe(SIG);
+    expect(JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ transaction: 'AQID' });
+  });
+
+  it('returns the signature from a reply whose outcome is unknown, so the app can watch it', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'lost', signature: SIG }, { status: 504 }));
+    expect(await sponsorBatch('/api/sponsor', new Uint8Array([1]))).toBe(SIG);
+  });
+
+  it('turns a transaction error into a preflight failure with it as the cause', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'fails', err: { InsufficientFundsForRent: { account_index: 1 } } }, { status: 422 }));
+    const error = await sponsorBatch('/api/sponsor', new Uint8Array([1])).catch((e: unknown) => e);
+    if (!isSolanaError(error, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE)) throw new Error('not a preflight error');
+    expect(isSolanaError(error.cause, SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT)).toBe(true);
+  });
+
+  it('throws a plain error for a refusal and a transport error for a busy endpoint', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'no' }, { status: 403 }));
+    const refused = await sponsorBatch('/api/sponsor', new Uint8Array([1])).catch((e: unknown) => e);
+    expect(isSolanaError(refused)).toBe(false);
+    expect(String(refused)).toContain('403');
+    vi.stubGlobal('fetch', async () => new Response('', { status: 429 }));
+    const busy = await sponsorBatch('/api/sponsor', new Uint8Array([1])).catch((e: unknown) => e);
+    if (!isSolanaError(busy, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR)) throw new Error('not a transport error');
+    expect(busy.context.statusCode).toBe(429);
   });
 });

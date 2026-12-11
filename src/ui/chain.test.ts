@@ -72,7 +72,7 @@ describe('explainError', () => {
       'It would have left an account below its rent minimum.',
     );
     expect(explainError(preflight('BlockhashNotFound'))).toBe('Its blockhash expired before it could land.');
-    expect(explainError(preflight('InsufficientFundsForFee'))).toBe("This wallet doesn't have enough SOL for the network fee.");
+    expect(explainError(preflight('InsufficientFundsForFee'))).toBe("Leftover can't pay the network fee right now. Try again later.");
     expect(explainError(preflight({ InstructionError: [2, { Custom: 11 }] }))).toBe('An account changed since the scan.');
     expect(explainError(preflight(undefined))).toBe('The network gave no reason.');
   });

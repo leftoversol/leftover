@@ -15,7 +15,7 @@ const REASON: Record<SkipReason, string> = {
   'wrapped-sol': 'Wrapped SOL that can’t be recreated exactly as it is',
   delegated: 'Has a delegate, which rewrapping would remove',
   'not-owner-closable': 'Another address controls closing it',
-  'nothing-to-reclaim': 'Less than 0.000005 SOL above the minimum',
+  'nothing-to-reclaim': 'Less than 0.00001 SOL above the minimum',
   unsupported: 'An account type Leftover can’t read',
 };
 

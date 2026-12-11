@@ -442,6 +442,12 @@ a {
   font-size: var(--text-sm);
 }
 
+/* The running total uses the session's figure. While it loads it keeps its space but stays invisible, so
+   Connect wallet doesn't move when it arrives. */
+.total[data-loading] {
+  visibility: hidden;
+}
+
 /* Callout: the trust promises in a pale green box with a check, like a docs "good to know". */
 .callout {
   display: flex;
@@ -1222,7 +1228,10 @@ tr[data-tone='bad'] .status-label {
   justify-self: stretch;
 }
 
-.claim-button.primary {
+/* Claim spans the column at every width: it is the one action the session exists for. */
+.claim .claim-button.primary {
+  justify-self: stretch;
+  inline-size: 100%;
   font-variant-numeric: tabular-nums;
 }
 

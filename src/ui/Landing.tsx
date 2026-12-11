@@ -1,6 +1,7 @@
 import { useConnect } from '@wallet-standard/react';
 import type { UiWallet, UiWalletAccount } from '@wallet-standard/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { sol } from './format.ts';
 import { IconCheckCircle, IconExternal } from './icons.tsx';
 import { PROGRAMS, reclaimer } from './reclaim.ts';
 import { INSTALL, isMobile, MWA_NAME, openIn } from './wallets.ts';
@@ -17,6 +18,7 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
           Solana cut that deposit by about half, so older accounts hold extra you can take back, and empty ones return all
           of it.
         </p>
+        <Total />
         <Connect wallets={wallets} chain={chain} onConnected={onConnected} />
         <p className="fee-line">0.999% fee.</p>
         <div className="callout">
@@ -42,6 +44,37 @@ export function Landing({ wallets, chain, onConnected }: { wallets: readonly UiW
       </section>
 
       <WhatYouSign />
+    </div>
+  );
+}
+
+type Stats = { lamports: string; usd: number; claims: number };
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+/** What has come back through Leftover so far, from /api/stats. Its space is held while it loads; it disappears if that fails. */
+function Total() {
+  const [stats, setStats] = useState<Stats | 'loading' | 'none'>('loading');
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch('/api/stats', { signal: abort.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: Stats | null) =>
+        setStats(body && body.claims > 0 && body.usd >= 1 && /^\d+$/.test(body.lamports) ? body : 'none'),
+      )
+      .catch(() => abort.signal.aborted || setStats('none'));
+    return () => abort.abort();
+  }, []);
+
+  if (stats === 'none') return null;
+  const loading = stats === 'loading';
+  return (
+    <div className="figure total" aria-hidden={loading || undefined} data-loading={loading || undefined}>
+      <span className="figure-label">Returned through Leftover so far</span>
+      <span className="figure-value" title={loading ? undefined : `${sol(BigInt(stats.lamports), 9)} SOL, in dollars at the current SOL price`}>
+        {/* Rounded down, like every amount on the page. */}
+        {loading ? '$0' : usd.format(Math.floor(stats.usd))}{' '}
+        <span className="unit">{loading ? '0 SOL' : `${sol(BigInt(stats.lamports), 2)} SOL`}</span>
+      </span>
     </div>
   );
 }

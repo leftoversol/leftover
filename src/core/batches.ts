@@ -18,6 +18,7 @@ import { COMPUTE_BUDGET_PROGRAM_ADDRESS, getSetComputeUnitLimitInstruction } fro
 import { SYSTEM_PROGRAM_ADDRESS, getTransferSolInstruction } from '@solana-program/system';
 import * as token from '@solana-program/token';
 import * as token2022 from '@solana-program/token-2022';
+import { NETWORK_FEE } from './fee.ts';
 import type { ReclaimBatch, ReclaimItem, ScanResult } from './types.ts';
 
 /** Every program a batch calls. The landing lists them under "What you sign"; batches.test.ts checks the list. */
@@ -69,6 +70,7 @@ export function reclaimInstructions(item: ReclaimItem, owner: TransactionSigner)
 
 function buildMessage(
   owner: TransactionSigner,
+  payer: TransactionSigner,
   feeWallet: Address,
   latest: LatestBlockhash,
   items: ReclaimItem[],
@@ -77,13 +79,12 @@ function buildMessage(
   const instructions = [
     getSetComputeUnitLimitInstruction({ units: computeUnits(items) }),
     ...items.flatMap((item) => reclaimInstructions(item, owner)),
+    // Last, so the fee is paid out of the lamports the batch has just returned to the owner.
+    getTransferSolInstruction({ source: owner, destination: feeWallet, amount: fee }),
   ];
-  // Last, so the fee is paid out of the lamports the batch has just returned to the owner.
-  if (fee > 0n && feeWallet !== owner.address)
-    instructions.push(getTransferSolInstruction({ source: owner, destination: feeWallet, amount: fee }));
   return pipe(
     createTransactionMessage({ version: 'legacy' }),
-    (m) => setTransactionMessageFeePayerSigner(owner, m),
+    (m) => setTransactionMessageFeePayerSigner(payer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(latest, m),
     (m) => appendTransactionMessageInstructions(instructions, m),
   );
@@ -104,14 +105,18 @@ export function splitFee(fee: bigint, batchGross: bigint[]): bigint[] {
   });
 }
 
-/** Packs the scan's items into as few legacy transactions as fit the size limit, each paying its share of the fee. */
-export function buildBatches(scan: ScanResult, feeWallet: Address, latest: LatestBlockhash): ReclaimBatch[] {
+/**
+ * Packs the scan's items into as few legacy transactions as fit the size limit. Leftover's payer is the fee payer
+ * and signs after the owner; each transaction's fee is its share of the session fee plus NETWORK_FEE.
+ */
+export function buildBatches(scan: ScanResult, feeWallet: Address, payer: Address, latest: LatestBlockhash): ReclaimBatch[] {
   const owner = createNoopSigner(scan.owner);
+  const feePayer = createNoopSigner(payer);
   const groups: ReclaimItem[][] = [];
   let current: ReclaimItem[] = [];
   for (const item of scan.items) {
     // Sized with a nonzero fee so the transfer instruction is always counted.
-    if (current.length > 0 && !isTransactionMessageWithinSizeLimit(buildMessage(owner, feeWallet, latest, [...current, item], 1n))) {
+    if (current.length > 0 && !isTransactionMessageWithinSizeLimit(buildMessage(owner, feePayer, feeWallet, latest, [...current, item], NETWORK_FEE))) {
       groups.push(current);
       current = [];
     }
@@ -122,10 +127,10 @@ export function buildBatches(scan: ScanResult, feeWallet: Address, latest: Lates
   const fees = splitFee(
     scan.fee,
     groups.map((g) => g.reduce((sum, item) => sum + item.lamports, 0n)),
-  );
+  ).map((share) => share + NETWORK_FEE);
   const encoder = getTransactionEncoder();
   return groups.map((items, i) => {
-    const message = buildMessage(owner, feeWallet, latest, items, fees[i]);
+    const message = buildMessage(owner, feePayer, feeWallet, latest, items, fees[i]);
     assertIsTransactionMessageWithinSizeLimit(message);
     return {
       items,

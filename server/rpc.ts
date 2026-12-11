@@ -2,7 +2,7 @@
 // functions/api/rpc.ts serves it on Cloudflare Pages; vite.config.ts serves it in development.
 
 type Check = (value: unknown) => boolean;
-const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
+export const TOKEN_PROGRAMS = new Set(['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']);
 const isString: Check = (v) => typeof v === 'string';
 const isAddress: Check = (v) => typeof v === 'string' && v.length <= 44;
 const isCommitment: Check = (v) => v === 'processed' || v === 'confirmed' || v === 'finalized';
@@ -21,8 +21,8 @@ const optional = (check: Check): Check => (v) => v === undefined || check(v);
 const commitmentOnly = optional(options({ commitment: isCommitment }));
 
 // Only what the app calls, each with the params it sends. That leaves out the options that make a call costly
-// or turn it into something else: jsonParsed encoding, searchTransactionHistory, skipPreflight, maxRetries,
-// and a simulation that checks signatures, swaps the blockhash or reads accounts.
+// or turn it into something else: jsonParsed encoding, searchTransactionHistory, and a simulation that checks
+// signatures, swaps the blockhash or reads accounts. Sending goes through /api/sponsor (server/sponsor.ts).
 const METHODS: Record<string, Check[]> = {
   getTokenAccountsByOwner: [
     isAddress,
@@ -40,7 +40,6 @@ const METHODS: Record<string, Check[]> = {
       ['encoding', 'sigVerify', 'replaceRecentBlockhash'],
     ),
   ],
-  sendTransaction: [isString, options({ encoding: is('base64'), preflightCommitment: isCommitment }, ['encoding'])],
   getSignatureStatuses: [(v) => Array.isArray(v) && v.length > 0 && v.length <= 256 && v.every(isString), optional(options({}))],
 };
 
@@ -49,7 +48,7 @@ function allowedParams(method: string, params: unknown[] | undefined): boolean {
   const list = params ?? [];
   return list.length <= checks.length && checks.every((check, i) => check(list[i]));
 }
-// A signed 1232-byte transaction is about 1.7 KB in base64; a status poll for 100 signatures is about 9 KB.
+// A 1232-byte transaction is about 1.7 KB in base64; a status poll for 100 signatures is about 9 KB.
 const MAX_BODY = 16 * 1024;
 const UPSTREAM_TIMEOUT_MS = 10_000;
 

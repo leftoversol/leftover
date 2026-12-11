@@ -17,7 +17,7 @@ import {
 } from '@solana-program/token';
 import { describe, expect, it } from 'vitest';
 import { buildBatches, PROGRAMS, splitFee } from './batches.ts';
-import { sessionFee } from './fee.ts';
+import { NETWORK_FEE, sessionFee } from './fee.ts';
 import type { ReclaimItem, ScanResult, TokenProgram } from './types.ts';
 
 const addr = (n: number): Address => {
@@ -28,6 +28,7 @@ const addr = (n: number): Address => {
 const OWNER = addr(1_000_000);
 const FEE_WALLET = addr(1_000_001);
 const LATEST = { blockhash: addr(1_000_002) as string as Blockhash, lastValidBlockHeight: 100n };
+const PAYER = addr(1_000_003);
 
 function scanOf(count: number, lamports: bigint, program: (i: number) => TokenProgram = () => 'spl-token'): ScanResult {
   const items: ReclaimItem[] = Array.from({ length: count }, (_, i) => ({
@@ -43,9 +44,9 @@ function scanOf(count: number, lamports: bigint, program: (i: number) => TokenPr
 }
 
 function decode(wire: Uint8Array) {
-  const { messageBytes } = getTransactionDecoder().decode(wire);
+  const { messageBytes, signatures } = getTransactionDecoder().decode(wire);
   const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes));
-  return { instructions: message.instructions as readonly Instruction[] };
+  return { signers: Object.keys(signatures), instructions: message.instructions as readonly Instruction[] };
 }
 
 function feeTransfer(wire: Uint8Array) {
@@ -73,26 +74,34 @@ describe('splitFee', () => {
 });
 
 describe('buildBatches', () => {
-  it('fits 24 single-program items in one transaction, 25 need two', () => {
-    const full = buildBatches(scanOf(24, 2_039_280n), FEE_WALLET, LATEST);
-    expect(full.map((b) => b.items.length)).toEqual([24]);
+  it('fits 21 single-program items in one transaction, 22 need two', () => {
+    // The payer's address and signature take the room of about three items.
+    const full = buildBatches(scanOf(21, 2_039_280n), FEE_WALLET, PAYER, LATEST);
+    expect(full.map((b) => b.items.length)).toEqual([21]);
     expect(full[0].transaction.length).toBeLessThanOrEqual(1232);
     expect(full[0].transaction.length).toBeGreaterThan(1232 - 39);
-    expect(buildBatches(scanOf(25, 2_039_280n), FEE_WALLET, LATEST).map((b) => b.items.length)).toEqual([24, 1]);
+    expect(buildBatches(scanOf(22, 2_039_280n), FEE_WALLET, PAYER, LATEST).map((b) => b.items.length)).toEqual([21, 1]);
   });
 
-  it('fits 23 items when both token programs are in the transaction', () => {
-    const mixed = buildBatches(scanOf(46, 2_039_280n, (i) => (i % 3 ? 'spl-token' : 'token-2022')), FEE_WALLET, LATEST);
-    expect(mixed.map((b) => b.items.length)).toEqual([23, 23]);
+  it('fits 20 items when both token programs are in the transaction', () => {
+    const mixed = buildBatches(scanOf(40, 2_039_280n, (i) => (i % 3 ? 'spl-token' : 'token-2022')), FEE_WALLET, PAYER, LATEST);
+    expect(mixed.map((b) => b.items.length)).toEqual([20, 20]);
     for (const b of mixed) expect(b.transaction.length).toBeLessThanOrEqual(1232);
   });
 
-  it('puts each batch fee in its transaction and the fees sum to the session fee', () => {
+  it('makes the payer the fee payer and the owner the only other signer', () => {
+    for (const b of buildBatches(scanOf(30, 2_039_280n), FEE_WALLET, PAYER, LATEST)) {
+      expect(decode(b.transaction).signers).toEqual([PAYER, OWNER]);
+    }
+  });
+
+  it('puts each batch fee in its transaction: the session fee plus the network fee per transaction', () => {
     const scan = scanOf(100, 2_039_280n);
-    const batches = buildBatches(scan, FEE_WALLET, LATEST);
+    const batches = buildBatches(scan, FEE_WALLET, PAYER, LATEST);
+    expect(NETWORK_FEE).toBe(2n * 5_000n);
     expect(batches.length).toBe(5);
     expect(batches.flatMap((b) => b.items)).toEqual(scan.items);
-    expect(batches.reduce((s, b) => s + b.fee, 0n)).toBe(scan.fee);
+    expect(batches.reduce((s, b) => s + b.fee, 0n)).toBe(scan.fee + 5n * NETWORK_FEE);
     for (const b of batches) {
       expect(feeTransfer(b.transaction)).toEqual({ to: FEE_WALLET, amount: b.fee });
       expect(b.lastValidBlockHeight).toBe(100n);
@@ -102,14 +111,14 @@ describe('buildBatches', () => {
   it('splits a large fee exactly across batches', () => {
     const scan = scanOf(1_000, 3_000_000n); // gross 3 SOL, fee 0.02997 SOL
     expect(scan.fee).toBe(29_970_000n);
-    const batches = buildBatches(scan, FEE_WALLET, LATEST);
-    expect(batches.reduce((s, b) => s + b.fee, 0n)).toBe(29_970_000n);
+    const batches = buildBatches(scan, FEE_WALLET, PAYER, LATEST);
+    expect(batches.reduce((s, b) => s + b.fee - NETWORK_FEE, 0n)).toBe(29_970_000n);
   });
 
-  it('leaves the transfer out of a batch whose fee rounds to zero', () => {
-    const [batch] = buildBatches(scanOf(1, 100n), FEE_WALLET, LATEST);
-    expect(batch.fee).toBe(0n);
-    expect(feeTransfer(batch.transaction)).toBeNull();
+  it('charges the network fee even when the 0.999% share rounds to zero', () => {
+    const [batch] = buildBatches(scanOf(1, 100n), FEE_WALLET, PAYER, LATEST);
+    expect(batch.fee).toBe(NETWORK_FEE);
+    expect(feeTransfer(batch.transaction)).toEqual({ to: FEE_WALLET, amount: NETWORK_FEE });
   });
 });
 
@@ -129,7 +138,7 @@ describe('rewrap', () => {
   };
 
   it('closes, recreates, refills and syncs the account, then pays the fee', () => {
-    const [batch] = buildBatches(scanWith([rewrapItem]), FEE_WALLET, LATEST);
+    const [batch] = buildBatches(scanWith([rewrapItem]), FEE_WALLET, PAYER, LATEST);
     const ixs = decode(batch.transaction).instructions;
     expect(ixs.map((ix) => ix.programAddress)).toEqual([
       COMPUTE_BUDGET_PROGRAM_ADDRESS,
@@ -156,22 +165,25 @@ describe('rewrap', () => {
     expect(getTransferSolInstructionDataDecoder().decode(refill.data!).amount).toBe(rewrapItem.wrapped);
     expect(sync.data![0]).toBe(SYNC_NATIVE_DISCRIMINATOR);
     expect(sync.accounts![0].address).toBe(rewrapItem.account);
-    // The fee is on the freed deposit only.
-    expect(feeTransfer(batch.transaction)).toEqual({ to: FEE_WALLET, amount: sessionFee(rewrapItem.lamports) });
+    // The fee is on the freed deposit only, plus the network fee.
+    expect(feeTransfer(batch.transaction)).toEqual({ to: FEE_WALLET, amount: sessionFee(rewrapItem.lamports) + NETWORK_FEE });
+    // The owner, never the payer, funds the new account and the refill.
+    expect(create.accounts![0].address).toBe(OWNER);
+    expect(ixs.flatMap((ix) => ix.accounts?.map((a) => a.address) ?? [])).not.toContain(PAYER);
   });
 
   it('budgets the rewrap compute units', () => {
-    const [batch] = buildBatches(scanWith([rewrapItem]), FEE_WALLET, LATEST);
+    const [batch] = buildBatches(scanWith([rewrapItem]), FEE_WALLET, PAYER, LATEST);
     const limit = decode(batch.transaction).instructions[0];
     expect(getSetComputeUnitLimitInstructionDataDecoder().decode(limit.data!).units).toBe(500 + 18_000);
   });
 
   it('still packs within the size limit with a rewrap among many items', () => {
     const many = scanOf(40, 2_039_280n);
-    const batches = buildBatches(scanWith([rewrapItem, ...many.items]), FEE_WALLET, LATEST);
+    const batches = buildBatches(scanWith([rewrapItem, ...many.items]), FEE_WALLET, PAYER, LATEST);
     for (const b of batches) expect(b.transaction.length).toBeLessThanOrEqual(1232);
     expect(batches[0].items[0]).toBe(rewrapItem);
-    expect(batches[0].items.length).toBeLessThan(24);
+    expect(batches[0].items.length).toBeLessThan(21);
     expect(batches.flatMap((b) => b.items).length).toBe(41);
   });
 
@@ -181,7 +193,7 @@ describe('rewrap', () => {
       { ...rewrapItem, account: addr(8), program: 'token-2022' as const },
       ...scanOf(6, 2_039_280n, (i) => (i % 2 ? 'spl-token' : 'token-2022')).items,
     ];
-    const called = buildBatches(scanWith(items), FEE_WALLET, LATEST).flatMap((b) =>
+    const called = buildBatches(scanWith(items), FEE_WALLET, PAYER, LATEST).flatMap((b) =>
       decode(b.transaction).instructions.map((ix) => ix.programAddress),
     );
     expect(new Set(called)).toEqual(new Set(Object.values(PROGRAMS)));

@@ -52,7 +52,7 @@ const SENTENCE = {
   unreachable: "Leftover couldn't reach the Solana network.",
   busy: 'The Solana network is busy right now.',
   rent: 'It would have left an account below its rent minimum.',
-  noFee: "This wallet doesn't have enough SOL for the network fee.",
+  noFee: "Leftover can't pay the network fee right now. Try again later.",
   expired: 'Its blockhash expired before it could land.',
   changed: 'An account changed since the scan.',
   duplicate: 'The network had already processed it.',
