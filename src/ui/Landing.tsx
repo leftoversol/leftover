@@ -72,7 +72,7 @@ function Total() {
       <span className="figure-label">Returned through Leftover so far</span>
       <span className="figure-value" title={loading ? undefined : `${sol(BigInt(stats.lamports), 9)} SOL, in dollars at the current SOL price`}>
         {/* Rounded down, like every amount on the page. */}
-        {loading ? '$0' : usd.format(Math.floor(stats.usd))}{' '}
+        <span>{loading ? '$0' : usd.format(Math.floor(stats.usd))}</span>
         <span className="unit">{loading ? '0 SOL' : `${sol(BigInt(stats.lamports), 2)} SOL`}</span>
       </span>
     </div>

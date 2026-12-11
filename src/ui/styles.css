@@ -443,6 +443,14 @@ a {
   visibility: hidden;
 }
 
+/* Dollars and SOL are two figures, not a number and its unit: a clear gap, sharing the baseline. */
+.total .figure-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
 /* Callout: the trust promises in a pale green box with a check, like a docs "good to know". */
 .callout {
   display: flex;
